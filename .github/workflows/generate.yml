@@ -1,0 +1,83 @@
+name: Generate challenges
+
+on:
+  schedule:
+    # Tuesdays, away from the hour. Late or skipped runs don't matter with 90 days in hand.
+    - cron: '23 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            generator/target
+          key: generator-${{ runner.os }}-${{ hashFiles('generator/Cargo.lock', 'generator/rust-toolchain.toml') }}
+      - run: cargo build --release --locked
+        working-directory: generator
+      - name: Generate what is missing
+        run: ./generator/target/release/pipped-generator generate --ahead 90 --today "$(date -u +%F)" --max-minutes 240
+      - name: Validate every file
+        run: ./generator/target/release/pipped-generator validate
+      - id: commit
+        name: Commit new challenges
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git add public/challenges
+          if git diff --cached --quiet; then
+            echo "Nothing new to commit"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Add daily challenges'
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Commits made with the built-in token don't start other workflows, so this is called directly.
+  deploy:
+    needs: generate
+    if: needs.generate.outputs.commit && github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.generate.outputs.commit }}
+
+  buffer:
+    needs: generate
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.generate.outputs.commit || github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node scripts/check-buffer.ts 30

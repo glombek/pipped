@@ -1,0 +1,18 @@
+[package]
+name = "pipped-generator"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Pinned: wildbg calls itself alpha, so never track a branch.
+engine = { git = "https://github.com/carsten-wenderdel/wildbg", rev = "d000b0e3c9b143640636882a657f27e67c89361f" }
+clap = { version = "4", features = ["derive"] }
+fastrand = "=2.3.0"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+debug = false
+lto = "thin"

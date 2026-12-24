@@ -1,0 +1,27 @@
+{
+  "name": "pipped",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "test": "vitest run",
+    "test:engine": "node scripts/compare-rules.ts",
+    "images": "node scripts/images.ts",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@fontsource-variable/gabarito": "^5.3.1",
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.8",
+    "astro": "~7.5",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

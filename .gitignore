@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+target/
+test-results/
+playwright-report/
+*.partial
+dist-repo/
