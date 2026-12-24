@@ -1,12 +1,12 @@
 ---
-import { BLOT, FREE_PLAY, LONG_GAME, ON_A_ROLL } from '../challenges/games.ts';
+import { BLOT, FREE_PLAY, PRELOADED_DICE, ON_A_ROLL } from '../challenges/games.ts';
 import Page from '../layouts/Page.astro';
 import { checker, die, gradients } from '../ui/drawings.ts';
 const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
 const daily = [
   { ...ON_A_ROLL, about: 'Eight decisions, one best move each.', art: checker(-1, 28, 50, 68) + checker(1, 28, 50, 32) },
   { ...BLOT, about: 'One position. Three tries to find the best move.', art: checker(1, 32, 50, 50) },
-  { ...LONG_GAME, about: 'A whole game. Everyone gets the same rolls.', art: [0, 1, 2].map((i) => checker(-1, 20, 26, 22 + i * 32) + checker(1, 20, 74, 86 - i * 32)).join('') },
+  { ...PRELOADED_DICE, about: 'Regular backgammon, same rolls for everyone.', art: [0, 1, 2].map((i) => checker(-1, 20, 26, 22 + i * 32) + checker(1, 20, 74, 86 - i * 32)).join('') },
 ];
 const anytime = [{ ...FREE_PLAY, about: 'Play the computer, whenever you like.', art: die(5, 40, 8, 30) + die(3, 40, 54, 30) }];
 const sections = [

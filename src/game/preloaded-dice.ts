@@ -1,4 +1,4 @@
-import { LONG_GAME } from '../challenges/games.ts';
+import { PRELOADED_DICE } from '../challenges/games.ts';
 import { readResult, resultLink, type SharedResult } from '../challenges/share.ts';
 import type { Level } from '../engine/player.ts';
 import { rolls, type Rolls } from './dice.ts';
@@ -6,7 +6,7 @@ import type { Outcome } from './match.ts';
 
 /** Changing either of these changes every past game, so give the game a new `type` instead. */
 export const LEVEL: Level = 'medium';
-export const rollsFor = (number: number): Rolls => rolls(`long-game ${number}`);
+export const rollsFor = (number: number): Rolls => rolls(`preloaded-dice ${number}`);
 
 /** "Won by 34 pips", with the pips the loser still had to go. */
 export function headline({ winner, points, pips }: Outcome): string {
@@ -36,7 +36,7 @@ export function decodeGame(fragment: string): SharedResult | undefined {
 
 export const shareGame = (number: number, outcome: Outcome, name: string, page: string): string =>
   [
-    `Pipped: ${LONG_GAME.name} #${number}`,
+    `Pipped: ${PRELOADED_DICE.name} #${number}`,
     headline(outcome),
     (outcome.winner === 1 ? '⚪' : '🔴').repeat(outcome.points),
     resultLink(page, number, pack(outcome, name)),

@@ -1,5 +1,5 @@
 import { headline, isOver } from '../challenges/blot.ts';
-import { BLOT, FREE_PLAY, LAUNCH, LONG_GAME, ON_A_ROLL, type Game } from '../challenges/games.ts';
+import { BLOT, FREE_PLAY, LAUNCH, PRELOADED_DICE, ON_A_ROLL, type Game } from '../challenges/games.ts';
 import { Loader } from '../challenges/load.ts';
 import { Keep, Store, isFinished, type Saved } from '../challenges/store.ts';
 import { localDay, numberOn } from '../core/dates.ts';
@@ -7,7 +7,7 @@ import { totalScore } from '../core/scoring.ts';
 import { engineFile } from '../engine/brain.ts';
 import { outcome, position, readMatch } from '../game/match.ts';
 import { unfinished } from './free-play.ts';
-import { matchKey } from './long-game.ts';
+import { matchKey } from './preloaded-dice.ts';
 import { Shell, deviceStorage } from './shell.ts';
 
 /** The list of games. The page itself is plain links; this adds how today went. */
@@ -25,7 +25,7 @@ export class Home extends Shell {
     const keep = new Keep(deviceStorage());
     const match = readMatch(keep.read(matchKey(numberOn(localDay(), LAUNCH))));
     const end = match && outcome(position(match));
-    if (match) this.#say(LONG_GAME.type, end ? (end.winner === 1 ? 'Won' : 'Lost') : 'Carry on');
+    if (match) this.#say(PRELOADED_DICE.type, end ? (end.winner === 1 ? 'Won' : 'Lost') : 'Carry on');
     if (unfinished(keep)) this.#say(FREE_PLAY.type, 'Carry on');
     // The computer player, for later. Under a megabyte, but not everyone wants that now.
     if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void engineFile(this.#base).catch(() => undefined);

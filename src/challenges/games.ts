@@ -19,10 +19,10 @@ export const ON_A_ROLL = { type: 'on-a-roll', name: 'On a roll', schema: 1, deci
 export const BLOT = { type: 'blot', name: 'Blot', schema: 1, decisions: 1, answers: 3 } as const satisfies Game;
 
 /** A whole game against the computer, with the same rolls for everyone that day. */
-export const LONG_GAME = { type: 'long-game', name: 'The long game' } as const satisfies Named;
+export const PRELOADED_DICE = { type: 'preloaded-dice', name: 'Preloaded dice' } as const satisfies Named;
 
 /** A whole game against the computer, whenever you like. */
 export const FREE_PLAY = { type: 'free-play', name: 'Free play' } as const satisfies Named;
 
-/** The long game needs no files, so it isn't told its launch date by one. It shares the others'. */
+/** Preloaded dice needs no files, so it isn't told its launch date by one. It shares the others'. */
 export const LAUNCH = '2026-12-24';

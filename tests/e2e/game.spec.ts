@@ -10,7 +10,7 @@ import { LAUNCH_NOON, playMove } from '../play.ts';
 const judge = new Judge(new Uint8Array(readFileSync(`public/${FILE}`)).buffer);
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const saved = (page: Page, key: string): Promise<Match> => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), key);
-const LONG = 'pipped:long-game:1';
+const DAILY = 'pipped:preloaded-dice:1';
 const FREE = 'pipped:free-play:current';
 
 /** Waits for White's turn and plays it well, `turns` times or to the end. */
@@ -41,32 +41,32 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(({ page }) => expect((page as any).problems).toEqual([]));
 
-test('a whole long game, closed part way, then shared @base', async ({ page }) => {
+test('a whole game of Preloaded dice, closed part way, then shared @base', async ({ page }) => {
   test.setTimeout(120_000);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: undefined });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => ((window as any).copied = t) } });
   });
   await page.goto('');
-  await page.getByRole('link', { name: /The long game.*Play/ }).click();
+  await page.getByRole('link', { name: /Preloaded dice.*Play/ }).click();
   await button(page, 'Play game #1').click();
-  const before = await playOn(page, LONG, 3);
+  const before = await playOn(page, DAILY, 3);
   await page.reload();
   await button(page, 'Carry on with game #1').click();
   await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
   // Nothing was replayed or rolled again.
-  expect(await saved(page, LONG)).toEqual(before);
-  const match = await playOn(page, LONG);
+  expect(await saved(page, DAILY)).toEqual(before);
+  const match = await playOn(page, DAILY);
   await expect(page.getByText(/^By \d+ pips?\./)).toBeVisible();
   await button(page, 'Share result').click();
   await expect(page.getByText('Copied. Paste it to a friend.')).toBeVisible();
   const words: string = await page.evaluate(() => (window as any).copied);
-  expect(words).toMatch(/^Pipped: The long game #1\n(Won|Lost).* by \d+ pips?\n(⚪|🔴)+\nhttp:.*\/long-game\?c=1#1\.1\.\w{6}\.$/u);
+  expect(words).toMatch(/^Pipped: Preloaded dice #1\n(Won|Lost).* by \d+ pips?\n(⚪|🔴)+\nhttp:.*\/preloaded-dice\?c=1#1\.1\.\w{6}\.$/u);
   await page.getByText('Every roll and move').click();
   await expect(page.locator('.record li')).toHaveCount(match.ends.length);
   // Sent to themselves, it's a draw.
   await page.goto('');
-  await expect(page.getByRole('link', { name: /The long game.*(Won|Lost)/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Preloaded dice.*(Won|Lost)/ })).toBeVisible();
   await page.goto(words.split('\n')[3]!);
   await expect(page.getByRole('heading', { name: 'Neck and neck' })).toBeVisible();
 });
@@ -76,20 +76,20 @@ test('everyone gets the same rolls, whatever they play', async ({ page, browser 
   await other.clock.install({ time: new Date(LAUNCH_NOON) });
   const games: Match[] = [];
   for (const [one, best] of [[page, true], [other, false]] as const) {
-    await one.goto(new URL('long-game', 'http://localhost:4173/').href);
+    await one.goto(new URL('preloaded-dice', 'http://localhost:4173/').href);
     await button(one, 'Play game #1').click();
     for (let i = 0; i < 3; i++) {
-      if (best) await playOn(one, LONG, 1);
+      if (best) await playOn(one, DAILY, 1);
       else {
         await expect(one.getByRole('heading', { name: 'Your turn' })).toBeVisible();
-        const match = await saved(one, LONG);
+        const match = await saved(one, DAILY);
         const at = position(match);
         const dice = match.rolls.at(-1)!;
         await playMove(one, { position: at, dice }, [...new Turn(at, dice).results().keys()].at(-1)!);
-        await expect.poll(async () => (await saved(one, LONG)).rolls.length).toBe(match.rolls.length + 2);
+        await expect.poll(async () => (await saved(one, DAILY)).rolls.length).toBe(match.rolls.length + 2);
       }
     }
-    games.push(await saved(one, LONG));
+    games.push(await saved(one, DAILY));
   }
   await other.close();
   const shared = Math.min(...games.map((g) => g.rolls.length));

@@ -5,14 +5,14 @@ const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
 ---
 
 <Page
-  title="The long game | Pipped: daily backgammon"
-  description="A whole game of backgammon a day. Same rolls for everyone. Who plays them best?"
-  preview="long-game.png"
+  title="Preloaded dice | Pipped: daily backgammon"
+  description="A game of backgammon a day. Same rolls for everyone. Who plays them best?"
+  preview="preloaded-dice.png"
 >
   <Fragment set:html={gradients} />
   <main id="app" data-base={base}>
     <p class="loading">Setting up the board…</p>
     <noscript>Pipped needs JavaScript to run.</noscript>
   </main>
-  <script src="../ui/long-game-main.ts"></script>
+  <script src="../ui/preloaded-dice-main.ts"></script>
 </Page>

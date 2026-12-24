@@ -7,7 +7,7 @@ import { results, turned } from '../../src/engine/moves.ts';
 import { FILE, Judge } from '../../src/engine/net.ts';
 import { choose, glance } from '../../src/engine/player.ts';
 import { die, randomRolls, rolls } from '../../src/game/dice.ts';
-import { decodeGame, headline, pack, rating, rollsFor, shareGame, unpack } from '../../src/game/long-game.ts';
+import { decodeGame, headline, pack, rating, rollsFor, shareGame, unpack } from '../../src/game/preloaded-dice.ts';
 import { START, begin, countDice, outcome, readMatch, sideAt, type Outcome } from '../../src/game/match.ts';
 import { encodeResult } from '../../src/challenges/share.ts';
 
@@ -16,8 +16,8 @@ const pips = (text: string) => Int8Array.from(decode(text));
 
 describe('dice', () => {
   test('the same words always give the same rolls', () => {
-    // Published. If this changes, every past long game changes with it.
-    expect(Array.from({ length: 12 }, (_, i) => rollsFor(1).at(i).join('')).join(' ')).toMatchInlineSnapshot(`"21 54 65 15 13 31 51 12 15 62 35 24"`);
+    // Published. If this changes, every past game changes with it.
+    expect(Array.from({ length: 12 }, (_, i) => rollsFor(1).at(i).join('')).join(' ')).toMatchInlineSnapshot(`"61 42 23 66 35 43 15 51 11 13 53 23"`);
     expect(rollsFor(1).at(30)).toEqual(rollsFor(1).at(30));
     expect(Array.from({ length: 40 }, (_, i) => rollsFor(2).at(i))).not.toEqual(Array.from({ length: 40 }, (_, i) => rollsFor(1).at(i)));
   });
@@ -129,11 +129,11 @@ describe('a match', () => {
   });
 });
 
-describe('sharing the long game', () => {
+describe('sharing Preloaded dice', () => {
   const won: Outcome = { winner: 1, points: 1, pips: 34 };
-  const page = 'https://pipped.joe.gl/long-game';
+  const page = 'https://pipped.joe.gl/preloaded-dice';
   test('text', () => {
-    expect(shareGame(3, won, 'Joe', page).split('\n')).toEqual(['Pipped: The long game #3', 'Won by 34 pips', '⚪', `${page}?c=3#1.1.01010y.Joe`]);
+    expect(shareGame(3, won, 'Joe', page).split('\n')).toEqual(['Pipped: Preloaded dice #3', 'Won by 34 pips', '⚪', `${page}?c=3#1.1.01010y.Joe`]);
     expect(shareGame(3, { winner: -1, points: 2, pips: 101 }, '', page).split('\n').slice(1, 3)).toEqual(['Lost a gammon by 101 pips', '🔴🔴']);
     expect(headline({ winner: -1, points: 1, pips: 1 })).toBe('Lost by 1 pip');
   });

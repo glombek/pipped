@@ -31,7 +31,7 @@ npm run test:engine  # compares the app's rules with wildbg's over 100,000 posit
 
 ## The computer player
 
-The long game and Free play need no challenge files. `src/engine` runs wildbg's networks in the browser from `public/engine`, packed by `node scripts/nets.ts`.
+Preloaded dice and Free play need no challenge files. `src/engine` runs wildbg's networks in the browser from `public/engine`, packed by `node scripts/nets.ts`.
 
 ```shell
 npm run test:computer                              # compares it with wildbg (slow: about 15 positions a second)

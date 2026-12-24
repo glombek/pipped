@@ -1,9 +1,9 @@
-import { LAUNCH, LONG_GAME as GAME } from '../challenges/games.ts';
+import { LAUNCH, PRELOADED_DICE as GAME } from '../challenges/games.ts';
 import type { SharedResult } from '../challenges/share.ts';
 import { Keep } from '../challenges/store.ts';
 import { localDay } from '../core/dates.ts';
 import { Brain, engineFile } from '../engine/brain.ts';
-import { LEVEL, decodeGame, headline, rating, rollsFor, shareGame, unpack } from '../game/long-game.ts';
+import { LEVEL, decodeGame, headline, rating, rollsFor, shareGame, unpack } from '../game/preloaded-dice.ts';
 import { begin, outcome, position, readMatch, type Match, type Outcome } from '../game/match.ts';
 import { Daily } from './daily.ts';
 import { h } from './dom.ts';
@@ -14,7 +14,7 @@ import { Table, finished, margin, verdict } from './table.ts';
 export const matchKey = (number: number): string => `pipped:${GAME.type}:${number}`;
 
 /** A whole game a day against the computer. Everyone gets the same rolls, turn by turn. */
-export class LongGame extends Daily {
+export class PreloadedDice extends Daily {
   protected readonly noun = 'game';
   #store = new Keep(deviceStorage());
   #brain: Brain;
@@ -48,11 +48,11 @@ export class LongGame extends Daily {
     const end = match && outcome(position(match));
     if (end) return friend ? this.#versus(number, end, friend) : this.#result(number, match, end);
     const lead = friend
-      ? [h('strong', {}, friend.name || 'A friend'), ' has challenged you to a whole game. You get the same rolls they did, then see who did better.']
-      : [`A whole game against the computer. ${number === this.today ? 'Everyone gets the same rolls today, so it’s all in how you play them.' : `Everyone gets the same rolls. ${this.dated(number)}`}`];
+      ? [h('strong', {}, friend.name || 'A friend'), ' has challenged you to a game of backgammon. You get the same rolls they did, then see who did better.']
+      : [`A regular game of backgammon against the computer. ${number === this.today ? 'Everyone gets the same rolls today, so it’s all in how you play them.' : `Everyone gets the same rolls. ${this.dated(number)}`}`];
     this.show(
       'start',
-      draw.longArt(),
+      draw.preloadedArt(),
       h('div', { class: 'panel' },
         h('div', {}, brand(), h('h1', {}, GAME.name)),
         h('p', { class: 'lead' }, ...lead),
@@ -69,7 +69,7 @@ export class LongGame extends Daily {
       brand(),
       h('h1', {}, 'How it works'),
       h('p', {}, 'You play White, moving from the 24 point down to 1 and then off the board. The first to bear off all 15 checkers wins.'),
-      h('p', {}, 'The day’s rolls are set in advance, for you and for the computer. Your first roll is the same as everyone else’s, and so is your tenth. What changes is where the checkers are when it comes.'),
+      h('p', {}, 'The day’s dice are rolled in advance, fairly, for you and for the computer. Everyone gets the same ones. Your tenth roll is the same as everyone else’s tenth. What changes is where the checkers are when it comes.'),
       h('p', {}, 'If the loser hasn’t borne off a checker it’s a gammon, worth double. If they also still have one on the bar or in the winner’s home, it’s a backgammon, worth three times. Between friends, the better result wins, then the bigger lead in pips.'),
       h('p', { class: 'fine' }, 'The computer plays at the Medium level of Free play. It never knows the rolls to come. It uses wildbg’s neural networks, on your device.'),
       button('Back', () => this.home(number)),
