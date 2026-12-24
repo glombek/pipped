@@ -1,13 +1,30 @@
 ---
-// On a roll is the only game so far. This becomes the list of games once there are more.
+import { BLOT, ON_A_ROLL } from '../challenges/games.ts';
 import Page from '../layouts/Page.astro';
+import { checker, gradients } from '../ui/drawings.ts';
 const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
+const games = [
+  { ...ON_A_ROLL, about: 'Eight decisions, one best move each.', art: checker(-1, 34, 50, 74) + checker(1, 34, 50, 26) },
+  { ...BLOT, about: 'One position. Three tries to find the best move.', art: checker(1, 34, 50, 54) },
+];
 ---
 
-<Page title="Pipped: daily backgammon" description="Eight decisions. Same positions for everyone. Who finds the best moves?" preview="on-a-roll.png">
-  <meta slot="head" http-equiv="refresh" content={`0; url=${base}on-a-roll`} />
-  <main id="app" data-screen="message">
-    <h1>Pipped: daily backgammon</h1>
-    <p><a href={`${base}on-a-roll`}>Play On a roll</a></p>
+<Page title="Pipped: daily backgammon" description="Short backgammon games with something new every day. Same positions for everyone." preview="home.png">
+  <Fragment set:html={gradients} />
+  <main id="app" data-base={base} data-screen="games">
+    <h1><strong>Pipped</strong> daily backgammon</h1>
+    <ul class="games">
+      {games.map(({ type, name, about, art }) => (
+        <li>
+          <a href={base + type} data-game={type}>
+            <svg viewBox="0 0 100 100" aria-hidden="true" set:html={art} />
+            <span class="about"><strong>{name}</strong><span>{about}</span></span>
+            <span class="status">Play</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p class="fine">New ones every day at midnight, and the same for everyone. Results stay on this device.</p>
   </main>
+  <script src="../ui/home-main.ts"></script>
 </Page>

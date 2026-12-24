@@ -1,24 +1,35 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterMove, playMove, puzzle } from '../play.ts';
+import { LAUNCH_NOON, enterMove, playMove, puzzle } from '../play.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
 const lose = (page: Page, n: number, which: number) => playMove(page, puzzle(n), puzzle(n).outcomes.at(-which)!.position);
 const win = (page: Page, n: number) => playMove(page, puzzle(n), puzzle(n).outcomes[0]!.position);
 
-test('first try, then on to the next puzzle @base', async ({ page }) => {
-  await page.goto('blot');
+test.beforeEach(({ page }) => page.clock.install({ time: new Date(LAUNCH_NOON) }));
+
+test('from the list of games to a first-try win and back @base', async ({ page }) => {
+  await page.goto('');
+  await page.getByRole('link', { name: /Blot.*Play/ }).click();
   await expect(page).toHaveTitle('Blot | Pipped: daily backgammon');
+  await expect(page.getByText('Everyone gets the same one today.')).toBeVisible();
   await button(page, 'Play puzzle #1').click();
   await win(page, 1);
   await expect(heading(page, 'Spot on!')).toBeVisible();
-  await button(page, 'Next puzzle: #2').click();
-  await expect(button(page, 'Play puzzle #2')).toBeVisible();
-  // Coming back later starts at the first one not finished.
+  await page.getByRole('link', { name: 'All games' }).click();
+  await expect(page.getByRole('link', { name: /Blot.*Spot on!/ })).toBeVisible();
+  await page.getByRole('link', { name: /On a roll.*Play/ }).click();
+  await expect(button(page, 'Play challenge #1')).toBeVisible();
+});
+
+test('a new puzzle each day', async ({ page }) => {
+  await page.goto('blot?c=3');
+  await expect(heading(page, 'Not open yet')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00'));
   await page.goto('blot');
-  await expect(button(page, 'Play puzzle #2')).toBeVisible();
+  await expect(button(page, 'Play puzzle #3')).toBeVisible();
   await button(page, 'All puzzles').click();
-  await expect(page.locator('.row')).toHaveCount(10);
+  await expect(page.locator('.row')).toHaveCount(3);
 });
 
 test('wrong tries, a repeat, a reload and then the answer', async ({ page }) => {
@@ -51,13 +62,13 @@ test('wrong tries, a repeat, a reload and then the answer', async ({ page }) => 
 });
 
 test('running out of tries shows the answer', async ({ page }) => {
-  await page.goto('blot?c=3');
-  await button(page, 'Play puzzle #3').click();
+  await page.goto('blot?c=2');
+  await button(page, 'Play puzzle #2').click();
   for (const which of [1, 2]) {
-    await lose(page, 3, which);
+    await lose(page, 2, which);
     await button(page, 'Try again').click();
   }
-  await lose(page, 3, 3);
+  await lose(page, 2, 3);
   await expect(heading(page, 'Blotted it!')).toBeVisible();
   await expect(page.locator('.row.answer')).toContainText('Best');
 });
@@ -75,13 +86,15 @@ test('a friend’s link hides their result until you’ve played', async ({ page
 });
 
 test('works offline after one visit', async ({ page, context }) => {
-  await page.goto('blot');
+  // Opening the list of games is enough to save both.
+  await page.goto('');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pipped-challenges-v1')).keys()).length)).toBe(11);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pipped-challenges-v1')).keys()).filter((r) => r.url.endsWith('/2.json')).length)).toBe(2);
   await context.setOffline(true);
-  await page.goto('blot?c=10');
-  await button(page, 'Play puzzle #10').click();
-  await win(page, 10);
+  await page.goto('');
+  await page.getByRole('link', { name: /Blot/ }).click();
+  await button(page, 'Play puzzle #1').click();
+  await win(page, 1);
   await expect(heading(page, 'Spot on!')).toBeVisible();
 });
 

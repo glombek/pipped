@@ -1,72 +1,40 @@
-import { decodeTries, headline, isOver, isSolved, rating, shareTries } from '../challenges/blot.ts';
+import { decodeTries, gammonNote, headline, isOver, isSolved, rating, shareTries } from '../challenges/blot.ts';
 import { grade, type Challenge, type Grade } from '../challenges/challenge.ts';
 import { BLOT as GAME } from '../challenges/games.ts';
-import { Loader, type Index } from '../challenges/load.ts';
-import { linkedNumber, type SharedResult } from '../challenges/share.ts';
-import { Store, type Saved } from '../challenges/store.ts';
+import type { SharedResult } from '../challenges/share.ts';
+import type { Saved } from '../challenges/store.ts';
 import { localDay } from '../core/dates.ts';
 import { notation } from '../core/notation.ts';
 import { decode } from '../core/position.ts';
 import { SCORING, markFor } from '../core/scoring.ts';
 import { Board } from './board.ts';
+import { Daily } from './daily.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
-import { Shell, brand, button, deviceStorage, header, marksKey, percent, sharing } from './shell.ts';
+import { allGames, brand, button, header, marksKey, percent, sharing } from './shell.ts';
 
 const WORDS = ['No', 'One', 'Two', 'Three'];
 
-/** One position and three tries. This is the trial, with every puzzle open from the start. */
-export class Blot extends Shell {
-  #page: string;
-  #store: Store;
-  #loader: Loader;
-  #index!: Index;
-  #friend: { number: number; result: SharedResult } | undefined;
+/** One position and three tries. */
+export class Blot extends Daily {
+  protected readonly noun = 'puzzle';
 
   constructor(root: HTMLElement, base: string) {
-    super(root);
-    this.#page = new URL(`${base}blot`, location.href).href;
-    this.#store = new Store(deviceStorage(), GAME);
-    this.#loader = new Loader(base, GAME);
+    super(root, base, GAME);
   }
 
-  async start(): Promise<void> {
-    try {
-      this.#index = await this.#loader.index();
-    } catch (error) {
-      return this.#problem(error, () => void this.start());
-    }
-    void this.#loader.keepAhead(1, this.#index.last);
-    this.#open();
-    addEventListener('hashchange', () => this.#open());
+  protected read = decodeTries;
+
+  protected summary({ losses }: Saved): Node | undefined {
+    return isOver(losses) ? h('span', { class: 'marks' }, ...losses.map((l) => draw.mark(markFor(l)))) : undefined;
   }
 
-  #losses = (number: number): number[] => this.#store.load(number)?.losses ?? [];
-
-  /** The next puzzle not finished yet, starting after `number` and coming round again. */
-  #next(number = 0): number | undefined {
-    const { last } = this.#index;
-    return Array.from({ length: last }, (_, i) => ((number + i) % last) + 1).find((n) => !isOver(this.#losses(n)));
-  }
-
-  #open(): void {
-    const linked = linkedNumber(location.search);
-    const result = linked === undefined ? undefined : decodeTries(location.hash);
-    this.#friend = linked !== undefined && result ? { number: linked, result } : undefined;
-    const number = linked ?? this.#next();
-    if (number === undefined) this.#list();
-    else this.#home(number);
-  }
-
-  #home(number: number): void {
-    if (number > this.#index.last) {
-      this.show('message', brand(), h('h1', {}, 'No such puzzle'), h('p', {}, `The trial has ${this.#index.last} puzzles.`), button('All puzzles', () => this.#list()));
-      return;
-    }
-    const saved = this.#store.load(number);
+  protected enter(number: number): void {
+    const saved = this.store.load(number);
     if (saved && isOver(saved.losses)) return this.#finish(saved);
-    const friend = this.#friend?.number === number ? this.#friend.result : undefined;
+    const friend = this.friend?.number === number ? this.friend.result : undefined;
+    const dated = number === this.today ? 'Everyone gets the same one today.' : this.dated(number);
     this.show(
       'start',
       draw.blotArt(),
@@ -74,11 +42,11 @@ export class Blot extends Shell {
         h('div', {}, brand(), h('h1', {}, GAME.name)),
         friend
           ? h('p', { class: 'lead' }, h('strong', {}, friend.name || 'A friend'), ' has challenged you. Three tries to find the best move, then see who did better.')
-          : h('p', { class: 'lead' }, `One position. Three tries to find the best move. This is a trial, so all ${this.#index.last} puzzles are open now.`),
+          : h('p', { class: 'lead' }, `One position. Three tries to find the best move. ${dated}`),
         h('div', { class: 'actions' },
           button(`${saved?.losses.length ? 'Carry on with' : 'Play'} puzzle #${number}`, () => void this.#load(number)),
           button('How it works', () => this.#help(number), 'quiet'),
-          button('All puzzles', () => this.#list(), 'quiet'))),
+          button('All puzzles', () => this.history(), 'quiet'))),
     );
   }
 
@@ -89,35 +57,11 @@ export class Blot extends Shell {
       h('h1', {}, 'How it works'),
       h('p', {}, 'A blot is a checker on its own, where it can be hit. Should you hit theirs, save yours, or leave one out on purpose? Find White’s best move.'),
       h('p', {}, 'You get three tries. After a wrong one you see how much it would cost, but not why, and the board goes back to where it was. The fewer tries, the better.'),
+      h('p', {}, 'Winning most often isn’t everything. A gammon, where the loser hasn’t borne off a single checker, counts double.'),
       marksKey(),
       h('p', { class: 'fine' }, 'Each puzzle comes from a game played by the wildbg engine, and is chosen because the move that looks natural is a blunder. The best move is always clearly better than the rest.'),
-      button('Back', () => this.#home(number)),
+      button('Back', () => this.home(number)),
       h('p', { class: 'fine' }, h('a', { href: 'licences.txt' }, 'Licences')),
-    );
-  }
-
-  /** The shared link has done its job. Reloading should give the next puzzle. */
-  #leaveLink(): void {
-    this.#friend = undefined;
-    if (location.search || location.hash) history.replaceState(null, '', location.pathname);
-  }
-
-  #list(): void {
-    this.#leaveLink();
-    const rows = Array.from({ length: this.#index.last }, (_, i) => {
-      const losses = this.#losses(i + 1);
-      return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => this.#home(i + 1) },
-        h('span', { class: 'when' }, h('strong', {}, `#${i + 1}`)),
-        h('span', { class: 'marks' }, ...losses.map((l) => draw.mark(markFor(l)))),
-        !isOver(losses) && h('strong', {}, losses.length ? 'Carry on' : 'Play')));
-    });
-    const next = this.#next();
-    this.show(
-      'text',
-      brand(),
-      h('h1', {}, 'All puzzles'),
-      h('ul', { class: 'rows' }, ...rows),
-      next === undefined ? h('p', {}, 'That’s all of them.') : button(`Play puzzle #${next}`, () => void this.#load(next)),
     );
   }
 
@@ -125,7 +69,7 @@ export class Blot extends Shell {
     const puzzle = await this.#puzzle(number, () => void this.#load(number));
     if (!puzzle) return;
     void navigator.storage?.persist?.().catch(() => undefined);
-    this.#play(puzzle, this.#store.load(number) ?? this.#store.start(number, localDay()));
+    this.#play(puzzle, this.store.load(number) ?? this.store.start(number, localDay()));
   }
 
   /** Undefined if it couldn't be loaded, or the player has moved on. */
@@ -133,10 +77,10 @@ export class Blot extends Shell {
     const { screen } = this;
     this.busy = true;
     try {
-      const puzzle = await this.#loader.challenge(number);
+      const puzzle = await this.loader.challenge(number);
       return screen === this.screen ? puzzle : undefined;
     } catch (error) {
-      if (screen === this.screen) this.#problem(error, retry);
+      if (screen === this.screen) this.problem(error, retry);
       return undefined;
     }
   }
@@ -172,7 +116,7 @@ export class Blot extends Shell {
       saved.choices.push(position);
       saved.losses.push(graded.loss);
       saved.rolls.push(decision.dice);
-      this.#store.save(saved);
+      this.store.save(saved);
       mover.stop();
       if (isOver(saved.losses)) this.#finish(saved);
       else missed(graded);
@@ -207,7 +151,7 @@ export class Blot extends Shell {
   }
 
   #finish(saved: Saved): void {
-    const friend = this.#friend;
+    const friend = this.friend;
     if (friend?.number === saved.number) this.#versus(saved, friend.result);
     else void this.#result(saved);
   }
@@ -221,10 +165,11 @@ export class Blot extends Shell {
     const grades = saved.choices.map((c) => grade(decision, c));
     const { best, bestSteps } = grades[0]!;
     const lead = best.win - decision.outcomes[1]!.win;
-    const row = (g: Grade) =>
-      h('li', {}, h('div', { class: 'row' }, draw.mark(g.mark), h('strong', { class: 'when' }, notation(g.chosenSteps)), h('span', {}, `${percent(g.chosen.win)} to win`)));
+    const row = (g: Grade) => {
+      const note = gammonNote(best, g.chosen);
+      return h('li', {}, h('div', { class: 'row' }, draw.mark(g.mark), h('strong', { class: 'when' }, notation(g.chosenSteps)), h('span', {}, `${percent(g.chosen.win)} to win`)), note !== undefined && h('p', { class: 'note' }, note));
+    };
     const board = new Board(() => undefined);
-    const next = this.#next(saved.number);
     const screen = this.show(
       'review',
       h('div', { class: 'head' }, header(GAME, saved.number),
@@ -239,12 +184,9 @@ export class Blot extends Shell {
         h('ol', { class: 'rows' }, ...grades.map(row),
           !solved && h('li', {}, h('div', { class: 'row answer' }, h('span', {}, 'Best'), h('strong', { class: 'when' }, notation(bestSteps)), h('span', {}, `${percent(best.win)} to win`)))),
         this.#sharing(saved, 'Share result'),
-        next !== undefined && button(`Next puzzle: #${next}`, () => {
-          this.#leaveLink();
-          this.#home(next);
-        }, 'second wide'),
         button('What the marks mean', () => this.#help(saved.number), 'quiet'),
-        button('All puzzles', () => this.#list(), 'quiet')),
+        button('All puzzles', () => this.history(), 'quiet'),
+        allGames()),
     );
     const tray = needsTray(decision);
     board.dice(decision.dice);
@@ -285,17 +227,13 @@ export class Blot extends Shell {
         row(who, friend.losses),
         row('You', saved.losses),
         this.#sharing(saved, 'Send yours back'),
-        button('Your full result', () => void this.#result(saved), 'quiet')),
+        button('Your full result', () => {
+          this.friend = undefined;
+          void this.#result(saved);
+        }, 'quiet')),
     );
   }
 
   #sharing = (saved: Saved, text: string) =>
-    sharing(this.#store, text, (name) => shareTries(saved.number, { losses: saved.losses, name }, this.#page));
-
-  #problem = (error: unknown, retry: () => void) =>
-    this.problem(error, retry, {
-      offline: 'This puzzle isn’t saved on your device yet. Connect to the internet once and they’re all saved for playing offline.',
-      others: 'All puzzles',
-      list: () => (this.#index ? this.#list() : location.reload()),
-    });
+    sharing(this.store, text, (name) => shareTries(saved.number, { losses: saved.losses, name }, this.page));
 }

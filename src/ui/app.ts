@@ -1,9 +1,8 @@
 import { grade, type Challenge, type Decision, type Grade } from '../challenges/challenge.ts';
 import { ON_A_ROLL as GAME } from '../challenges/games.ts';
-import { Loader, type Index } from '../challenges/load.ts';
-import { decodeResult, linkedNumber, shareText, type SharedResult } from '../challenges/share.ts';
-import { Store, isFinished, type Saved } from '../challenges/store.ts';
-import { dayOf, formatDay, localDay, numberOn } from '../core/dates.ts';
+import { decodeResult, shareText, type SharedResult } from '../challenges/share.ts';
+import { isFinished, type Saved } from '../challenges/store.ts';
+import { localDay } from '../core/dates.ts';
 import { notation } from '../core/notation.ts';
 import { decode, type Position } from '../core/position.ts';
 import type { Step } from '../core/rules.ts';
@@ -12,7 +11,8 @@ import { Board } from './board.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
-import { Shell, brand, button, deviceStorage, header, marksKey, percent, sharing } from './shell.ts';
+import { Daily } from './daily.ts';
+import { allGames, brand, button, header, marksKey, percent, sharing } from './shell.ts';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -20,53 +20,17 @@ const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
 const ENDINGS: Record<string, string> = { one: 'st', two: 'nd', few: 'rd' };
 const ordinal = (n: number) => `${n}${ENDINGS[ordinals.select(n)] ?? 'th'}`;
 
-export class App extends Shell {
-  #page: string;
-  #store: Store;
-  #loader: Loader;
-  #index!: Index;
-  /** Raised whenever a new screen replaces the old one, so late animations know to stop. */
-  #friend: { number: number; result: SharedResult } | undefined;
+export class App extends Daily {
+  protected readonly noun = 'challenge';
 
   constructor(root: HTMLElement, base: string) {
-    super(root);
-    this.#page = new URL(`${base}${GAME.type}`, location.href).href;
-    this.#store = new Store(deviceStorage(), GAME);
-    this.#loader = new Loader(base, GAME);
+    super(root, base, GAME);
   }
 
-  get #today(): number {
-    return numberOn(localDay(), this.#index.launch);
-  }
+  protected read = decodeResult;
 
-  async start(): Promise<void> {
-    try {
-      this.#index = await this.#loader.index();
-    } catch (error) {
-      return this.#problem(error, () => void this.start());
-    }
-    void this.#loader.keepAhead(this.#today, this.#index.last);
-    this.#open();
-    addEventListener('hashchange', () => this.#open());
-    // Left open overnight, the start screen should offer the new day. A round in progress is left alone.
-    let day = this.#today;
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden || this.#today === day || this.busy) return;
-      day = this.#today;
-      if (linkedNumber(location.search) === undefined) void this.#home(day);
-      void this.#loader.keepAhead(day, this.#index.last);
-    });
-  }
-
-  /** Follows the address: today's challenge, or the one in a shared link. */
-  #open(): void {
-    const linked = linkedNumber(location.search);
-    const number = linked ?? this.#today;
-    const result = linked === undefined ? undefined : decodeResult(location.hash);
-    this.#friend = result && { number, result };
-    const saved = this.#store.load(number);
-    if (saved && isFinished(saved) && result) return this.#versus(saved, result);
-    void this.#home(number);
+  protected summary(saved: Saved): Node | undefined {
+    return isFinished(saved) ? h('strong', {}, String(totalScore(saved.losses))) : undefined;
   }
 
   #progress(losses: readonly number[], current: number): HTMLElement {
@@ -78,26 +42,13 @@ export class App extends Shell {
 
   // Start
 
-  async #home(number: number): Promise<void> {
-    const today = this.#today;
-    if (number < 1 || number > today + 1 || number > this.#index.last) {
-      const none = number > this.#index.last && number <= today + 1;
-      this.show(
-        'message',
-        brand(),
-        h('h1', {}, none ? 'No new challenge yet' : 'Not open yet'),
-        h('p', {}, none
-          ? 'We’ve run out of new challenges for now. If you’re offline, connect to the internet to check for more. Earlier ones are still here to play.'
-          : number < 1 ? 'The first challenge hasn’t opened yet.' : `Challenge #${number} opens on ${formatDay(dayOf(number, this.#index.launch))}.`),
-        button('All challenges', () => this.#history()),
-      );
-      return;
-    }
-    const saved = this.#store.load(number);
-    if (saved && isFinished(saved)) return this.#results(saved);
-    const friend = this.#friend?.number === number ? this.#friend.result : undefined;
+  protected enter(number: number): void {
+    const today = this.today;
+    const saved = this.store.load(number);
+    const friend = this.friend?.number === number ? this.friend.result : undefined;
+    if (saved && isFinished(saved)) return friend ? this.#versus(saved, friend) : void this.#results(saved);
     const label = saved?.losses.length ? 'Carry on with' : 'Play';
-    const dated = number === today ? 'Everyone gets the same positions today.' : `This one is from ${formatDay(dayOf(number, this.#index.launch))}.`;
+    const dated = number === today ? 'Everyone gets the same positions today.' : this.dated(number);
     this.show(
       'start',
       draw.startArt(),
@@ -109,7 +60,7 @@ export class App extends Shell {
         h('div', { class: 'actions' },
           button(`${label} challenge #${number}`, () => void this.#load(number)),
           button('How it works', () => this.#help(number), 'quiet'),
-          button('All challenges', () => this.#history(), 'quiet')),
+          button('All challenges', () => this.history(), 'quiet')),
       ),
     );
   }
@@ -124,30 +75,8 @@ export class App extends Shell {
       marksKey(),
       h('p', { class: 'fine' }, 'Moves are judged by the wildbg engine, which plays each position out thousands of times. The rolls are picked so that every turn is a real decision, so they aren’t a fair sample of dice.'),
       h('p', { class: 'fine' }, 'Results stay on this device. Browsers can clear them, and adding Pipped to your home screen makes that less likely.'),
-      button('Back', () => void this.#home(number)),
+      button('Back', () => this.home(number)),
       h('p', { class: 'fine' }, h('a', { href: 'licences.txt' }, 'Licences')),
-    );
-  }
-
-  #history(): void {
-    // The shared link has done its job. Reloading from here should give today's challenge.
-    this.#friend = undefined;
-    if (location.search || location.hash) history.replaceState(null, '', location.pathname);
-    const today = this.#today;
-    const rows = Array.from({ length: Math.max(0, Math.min(today, this.#index.last)) }, (_, i) => {
-      const number = Math.min(today, this.#index.last) - i;
-      const saved = this.#store.load(number);
-      const done = saved && isFinished(saved);
-      return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => void this.#home(number) },
-        h('span', { class: 'when' }, h('strong', {}, `#${number}`), ` ${number === today ? 'Today' : formatDay(dayOf(number, this.#index.launch))}`),
-        h('strong', {}, done ? String(totalScore(saved.losses)) : saved?.losses.length ? 'Carry on' : 'Play')));
-    });
-    this.show(
-      'text',
-      brand(),
-      h('h1', {}, 'All challenges'),
-      rows.length > 0 ? h('ul', { class: 'rows' }, ...rows) : h('p', {}, 'The first challenge hasn’t opened yet.'),
-      button('Back to today', () => void this.#home(today)),
     );
   }
 
@@ -157,14 +86,14 @@ export class App extends Shell {
     const screen = this.screen;
     this.busy = true; // From the tap, so nothing takes over while the challenge loads.
     try {
-      const challenge = await this.#loader.challenge(number);
+      const challenge = await this.loader.challenge(number);
       if (screen !== this.screen) return;
-      const saved = this.#store.load(number) ?? this.#store.start(number, localDay());
+      const saved = this.store.load(number) ?? this.store.start(number, localDay());
       // Safari and others are less likely to clear storage once asked.
       void navigator.storage?.persist?.().catch(() => undefined);
       this.#play(challenge, saved);
     } catch (error) {
-      if (screen === this.screen) this.#problem(error, () => void this.#load(number));
+      if (screen === this.screen) this.problem(error, () => void this.#load(number));
     }
   }
 
@@ -192,7 +121,7 @@ export class App extends Shell {
       saved.choices.push(position);
       saved.losses.push(graded.loss);
       saved.rolls.push(decision.dice);
-      this.#store.save(saved);
+      this.store.save(saved);
       void feedback(graded);
     };
 
@@ -279,14 +208,14 @@ export class App extends Shell {
   // Afterwards
 
   #finish(saved: Saved): void {
-    const friend = this.#friend;
+    const friend = this.friend;
     if (friend?.number === saved.number) this.#versus(saved, friend.result);
     else this.#results(saved);
   }
 
   #results(saved: Saved, plain = false): void {
     const score = totalScore(saved.losses);
-    const days = this.#store.streak(this.#today, this.#index.launch);
+    const days = this.store.streak(this.today, this.index.launch);
     const streak = days > 1 && h('p', { class: 'streak' }, `${days} days`, h('br'), 'in a row');
     if (isPerfect(saved.losses) && !plain) {
       this.show(
@@ -313,19 +242,13 @@ export class App extends Shell {
       h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
       this.#sharing(saved, 'Share result'),
       button('What the marks mean', () => this.#help(saved.number), 'quiet'),
-      button('All challenges', () => this.#history(), 'quiet'),
+      button('All challenges', () => this.history(), 'quiet'),
+      allGames(),
     );
   }
 
   #sharing = (saved: Saved, text: string) =>
-    sharing(this.#store, text, (name) => shareText(saved.number, { losses: saved.losses, name }, this.#page));
-
-  #problem = (error: unknown, retry: () => void) =>
-    this.problem(error, retry, {
-      offline: 'This challenge isn’t saved on your device yet. Connect to the internet once and the next 30 days are saved for playing offline.',
-      others: 'All challenges',
-      list: () => (this.#index ? this.#history() : location.reload()),
-    });
+    sharing(this.store, text, (name) => shareText(saved.number, { losses: saved.losses, name }, this.page));
 
   #versus(saved: Saved, friend: SharedResult): void {
     const mine = totalScore(saved.losses);
@@ -350,7 +273,10 @@ export class App extends Shell {
         row(who, friend.losses),
         row('You', saved.losses),
         this.#sharing(saved, 'Send yours back'),
-        button('Your full result', () => this.#results(saved), 'quiet')),
+        button('Your full result', () => {
+          this.friend = undefined;
+          this.#results(saved);
+        }, 'quiet')),
     );
   }
 
@@ -358,9 +284,9 @@ export class App extends Shell {
     const screen = this.screen;
     let challenge: Challenge;
     try {
-      challenge = await this.#loader.challenge(saved.number);
+      challenge = await this.loader.challenge(saved.number);
     } catch (error) {
-      if (screen === this.screen) this.#problem(error, () => void this.#review(saved, i));
+      if (screen === this.screen) this.problem(error, () => void this.#review(saved, i));
       return;
     }
     if (screen !== this.screen) return;

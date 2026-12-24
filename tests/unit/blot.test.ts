@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { decodeTries, headline, isOver, rating, shareTries } from '../../src/challenges/blot.ts';
+import { decodeTries, gammonNote, headline, isOver, rating, shareTries } from '../../src/challenges/blot.ts';
 import { BLOT, ON_A_ROLL } from '../../src/challenges/games.ts';
 import { decodeResult, encodeResult } from '../../src/challenges/share.ts';
 import { Store } from '../../src/challenges/store.ts';
-import { encode } from '../../src/core/position.ts';
+import { decode, encode } from '../../src/core/position.ts';
 import { Turn } from '../../src/core/rules.ts';
 import { puzzle } from '../play.ts';
 
@@ -41,14 +41,24 @@ test('results are kept apart from On a roll’s', () => {
   expect(new Store(storage, ON_A_ROLL).load(1)).toBeUndefined();
 });
 
-test('there are ten puzzles', () => expect(last).toBe(10));
+test('gammons are mentioned only when they decide it', () => {
+  const best = { position: '', equity: 434, win: 631 };
+  const note = (equity: number, win: number) => gammonNote(best, { position: '', equity, win });
+  expect(note(282, 609)).toBe('Wins almost as often, but does worse on gammons.');
+  expect(note(282, 640)).toBe('Wins as often, but does worse on gammons.');
+  expect(note(100, 570)).toBe('Wins less often, and does worse on gammons.');
+  expect([note(434, 631), note(420, 631), note(282, 560)]).toEqual([undefined, undefined, undefined]);
+});
 
 test.each(Array.from({ length: last }, (_, i) => i + 1))('puzzle #%i is fair', (n) => {
   const { position, dice, outcomes } = puzzle(n);
   expect(outcomes.map((o) => o.position).sort()).toEqual([...new Turn(position, dice).results().keys()].sort());
   // One answer, clearly better than the rest, and too many moves to guess in three tries.
   expect(outcomes[0]!.equity - outcomes[1]!.equity).toBeGreaterThanOrEqual(49);
+  for (const o of outcomes.slice(1)) expect(outcomes[0]!.win - o.win).toBeGreaterThanOrEqual(39);
   expect(outcomes.length).toBeGreaterThanOrEqual(10);
   expect(encode(position)).toMatch(/^.[a-oA-O.]{24}.$/);
-  expect(position.slice(1, 25).some((n) => Math.abs(n) === 1)).toBe(true);
+  // There's a blot to deal with, or the best move leaves one.
+  const blots = (p: typeof position) => p.slice(1, 25).filter((n) => Math.abs(n) === 1).length;
+  expect(blots(position) + blots(decode(outcomes[0]!.position))).toBeGreaterThan(0);
 });

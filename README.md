@@ -10,7 +10,7 @@ Needs Node 22.23 or later.
 
 ```shell
 npm install
-npm run dev          # http://localhost:4321/on-a-roll
+npm run dev          # http://localhost:4321
 npm run check        # types
 npm test             # rules, scoring, sharing, dates, every challenge file
 npx playwright install chromium && npm run test:e2e
@@ -27,7 +27,7 @@ cd generator && cargo build --release && cd ..
 npm run test:engine  # compares the app's rules with wildbg's over 100,000 positions
 ```
 
-**Blot** (`/blot`) is a trial of a second game: one position and three tries. Its ten puzzles are in `public/challenges/blot-trial`, all open at once, and nothing links to it yet. Add `--game blot` to either command to work on them.
+**Blot** has its own puzzles in `public/challenges/blot`. Add `--game blot` to either command to work on them.
 
 Upcoming answers can be read in this repository. That's accepted. **Never change a challenge once its day is near**: CI refuses it.
 

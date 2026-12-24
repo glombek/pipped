@@ -9,11 +9,13 @@ use std::time::{Duration, Instant};
 pub const PICKER: u32 = 1;
 /// The best move must stand clear of the rest, so a try is never lost on a technicality.
 const CLEAR: f64 = 0.05;
+/// It must also win this much more often than any other move. A lead made of gammons can't be seen.
+const CLEAR_WIN: f64 = 0.04;
 /// What the natural-looking move must cost.
 const TRAP: f64 = 0.08;
 /// Fewer moves could be guessed in three tries. More are tiresome to look through.
 const MOVES: std::ops::RangeInclusive<usize> = 10..=30;
-const TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
+const TIME_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 /// What makes the right move hard to see. Puzzles take turns, so a week has some of each.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,6 +72,12 @@ fn suits(before: &Position, moves: &[Move], theme: Theme) -> bool {
         .max_by(|a, b| appeal(before, &a.position).total_cmp(&appeal(before, &b.position)))
         .unwrap();
     if loss(moves, &moves[1]) < CLEAR || loss(moves, natural) < TRAP {
+        return false;
+    }
+    if moves[1..]
+        .iter()
+        .any(|m| best.score.win - m.score.win < CLEAR_WIN)
+    {
         return false;
     }
     let hits = |m: &Move| hit(before, &m.position) > 0;

@@ -35,9 +35,14 @@ jobs:
       - run: cargo build --release --locked
         working-directory: generator
       - name: Generate what is missing
-        run: ./generator/target/release/pipped-generator generate --ahead 90 --today "$(date -u +%F)" --max-minutes 240
+        run: |
+          today="$(date -u +%F)"
+          ./generator/target/release/pipped-generator generate --ahead 90 --today "$today" --max-minutes 200
+          ./generator/target/release/pipped-generator generate --game blot --ahead 90 --today "$today" --max-minutes 60
       - name: Validate every file
-        run: ./generator/target/release/pipped-generator validate
+        run: |
+          ./generator/target/release/pipped-generator validate
+          ./generator/target/release/pipped-generator validate --game blot
       - id: commit
         name: Commit new challenges
         env:

@@ -15,7 +15,7 @@ export const GET: APIRoute = () =>
       name: 'Pipped: daily backgammon',
       short_name: 'Pipped',
       description: 'Daily backgammon challenges to share with friends.',
-      start_url: `${base}on-a-roll`,
+      start_url: base,
       scope: base,
       display: 'standalone',
       background_color: '#0b3c47',

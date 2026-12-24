@@ -1,12 +1,11 @@
 import type { Game } from '../challenges/games.ts';
-import { Unavailable } from '../challenges/load.ts';
 import { MAX_NAME, cleanName } from '../challenges/share.ts';
 import type { Store } from '../challenges/store.ts';
 import { SCORING, type Mark } from '../core/scoring.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
 
-/** What every game's screens have in common. */
+/** Anything that fills the page: a game, or the list of games. */
 export abstract class Shell {
   #root: HTMLElement;
   /** Raised whenever a new screen replaces the old one, so late animations know to stop. */
@@ -32,23 +31,13 @@ export abstract class Shell {
     this.onScreen();
     return ++this.screen;
   }
-
-  protected problem(error: unknown, retry: () => void, says: { offline: string; others: string; list: () => void }): void {
-    const offline = error instanceof Unavailable;
-    this.show(
-      'message',
-      brand(),
-      h('h1', {}, offline ? 'You’re offline' : 'Something went wrong'),
-      h('p', {}, offline ? says.offline : error instanceof Error ? `${error.message}.` : 'Please try again.'),
-      button('Try again', retry),
-      button(says.others, says.list, 'quiet'),
-    );
-  }
 }
 
 export const percent = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;
 
-export const brand = () => h('p', { class: 'brand' }, h('strong', {}, 'Pipped'), ' daily backgammon');
+export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, h('strong', {}, 'Pipped'), ' daily backgammon'));
+
+export const allGames = () => h('a', { class: 'quiet', href: './' }, 'All games');
 
 export const header = (game: Game, number: number) =>
   h('header', {}, brand(), h('div', { class: 'title' }, h('span', { class: 'game' }, game.name), h('span', { class: 'number' }, `#${number}`)));

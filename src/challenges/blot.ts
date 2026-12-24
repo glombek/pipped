@@ -1,4 +1,5 @@
 import { SCORING, markFor } from '../core/scoring.ts';
+import type { Outcome } from './challenge.ts';
 import { BLOT } from './games.ts';
 import { readResult, resultLink, type SharedResult } from './share.ts';
 
@@ -13,6 +14,16 @@ export function headline(losses: readonly number[]): string {
 
 /** Tries needed, counting a miss as one more than there were. Lower is better. */
 export const rating = (losses: readonly number[]): number => (isSolved(losses) ? losses.length : BLOT.answers + 1);
+
+/** Says so when at least half of what a try cost is gammons, because its winning chance won't show it. */
+export function gammonNote(best: Outcome, chosen: Outcome): string | undefined {
+  const loss = best.equity - chosen.equity;
+  const fewerWins = best.win - chosen.win;
+  // Each extra win is worth two points: one won, and one not lost. The rest of the loss is gammons.
+  if (markFor(loss) === 'best' || loss - 2 * fewerWins < loss / 2) return undefined;
+  if (fewerWins <= 0) return 'Wins as often, but does worse on gammons.';
+  return fewerWins < 40 ? 'Wins almost as often, but does worse on gammons.' : 'Wins less often, and does worse on gammons.';
+}
 
 export function decodeTries(fragment: string): SharedResult | undefined {
   const result = readResult(fragment);

@@ -37,4 +37,5 @@ await shoot(full(small), 180, 180, 'public/icons/apple-touch-icon.png');
 const rolling = preview('On a roll', 'Eight decisions. Same positions for everyone. Who finds the best moves?', checker(-1, 130, 212, 400) + checker(1, 130, 355, 210));
 await shoot(rolling, 1200, 630, 'public/previews/on-a-roll.png');
 await shoot(preview('Blot', 'One position. Three tries. Can you find the best move?', checker(1, 150, 300, 380)), 1200, 630, 'public/previews/blot.png');
+await shoot(preview('Daily<br>games', 'Something new every day. Same positions for everyone.', checker(-1, 130, 212, 400) + checker(1, 130, 355, 210)), 1200, 630, 'public/previews/home.png');
 await browser.close();

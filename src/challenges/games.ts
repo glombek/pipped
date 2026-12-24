@@ -11,8 +11,5 @@ export interface Game {
 
 export const ON_A_ROLL = { type: 'on-a-roll', name: 'On a roll', schema: 1, decisions: 8, answers: 8 } as const satisfies Game;
 
-/**
- * Ten puzzles to try out, all open at once. The daily version should use the type `blot`,
- * so its numbering, results and links start afresh.
- */
-export const BLOT = { type: 'blot-trial', name: 'Blot', schema: 1, decisions: 1, answers: 3 } as const satisfies Game;
+/** One position a day, and three tries at it. */
+export const BLOT = { type: 'blot', name: 'Blot', schema: 1, decisions: 1, answers: 3 } as const satisfies Game;
