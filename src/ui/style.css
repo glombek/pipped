@@ -189,6 +189,17 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   .board { flex-basis: 264px; min-height: 264px; }
 }
 
+/* Sitting opposite: as much room at both ends, so the words can swap ends and turn round while the board stays exactly where it is. */
+.turned { rotate: 180deg; }
+@media not all and (orientation: landscape) and (max-height: 600px) {
+  #app[data-screen='play']:has(> .opposite) { display: grid; height: 100dvh; grid-template: 110px minmax(0, 1fr) 110px / minmax(0, 1fr); }
+  .opposite ~ .board { grid-row: 2; align-self: stretch; justify-self: center; width: 100%; min-height: 0; max-height: none; }
+  .opposite .title { display: none; }
+  .head.opposite { grid-row: 1; align-self: start; }
+  .below.opposite, .head.turned { grid-row: 3; align-self: end; }
+  .below.turned { grid-row: 1; align-self: start; }
+}
+
 /* A phone on its side: the board fills the screen, with what's needed in a narrow strip at the right. */
 @media (orientation: landscape) and (max-height: 600px) {
   #app { max-width: 940px; }
@@ -201,6 +212,11 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   .head { grid-area: 1 / 2; }
   .below { grid-area: 2 / 2; }
   [data-screen='play'] .below { align-self: end; }
+  #app:has(> .turned) { grid-template-rows: 1fr auto; }
+  .head.turned { grid-area: 2 / 2; }
+  /* Not past the bottom edge, or the page would scroll. */
+  .turned .brand a::after { top: -8px; }
+  [data-screen='play'] .below.turned { grid-area: 1 / 2; align-self: start; }
   [data-screen='play'] .brand span { display: none; }
   [data-screen='play'] .title { display: block; }
   [data-screen='play'] .title > * { display: block; }

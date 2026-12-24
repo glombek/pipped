@@ -13,7 +13,15 @@ const PAUSE = 700;
 /** Said the usual way, higher die first. */
 const said = ([a, b]: Dice): string => `${Math.max(a, b)}-${Math.min(a, b)}`;
 
-/** Plays a whole game against the computer, from wherever it was left. */
+/** What to call White and Red when one is the player and the other the computer. */
+const NAMES = ['You', 'The computer'] as const;
+const PEOPLE = ['White', 'Red'] as const;
+type Names = readonly [string, string];
+const named = (side: Side, names: Names): string => names[side === 1 ? 0 : 1];
+/** For headings and lists. */
+const short = (name: string): string => name.replace(/^The (.)/, (_, c: string) => c.toUpperCase());
+
+/** Plays a whole game from wherever it was left, against the computer or between two people. */
 export class Table {
   /** For the `play` screen. */
   readonly parts: HTMLElement[];
@@ -21,20 +29,57 @@ export class Table {
   #rolls: Rolls;
   #brain: Brain;
   #save: () => void;
-  #mover = new Mover((end) => this.#answer(end));
+  /** Two people, so Red's turns work like White's. */
+  #people: boolean;
+  /** Sitting across from each other, so the words turn to face whoever's turn it is. */
+  #opposite: boolean;
+  #mover: Mover;
   #answer: (end: string) => void = () => undefined;
   #title = h('h1', { tabindex: '-1' });
   #panel = h('div', { class: 'below' });
   /** Once checkers can come off, there's room for them until the end. */
   #tray = false;
 
-  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string) {
+  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string, opposite = false) {
     this.#match = match;
     this.#rolls = rolls;
     this.#brain = brain;
     this.#save = save;
+    this.#people = match.level === undefined;
+    this.#opposite = opposite;
+    this.#mover = new Mover((end) => this.#answer(end), this.#people ? PEOPLE : undefined);
     const prompt = h('div', { class: 'prompt' }, this.#title, this.#mover.say);
     this.parts = [h('div', { class: 'head' }, header(name, detail), prompt), this.#mover.board.el, this.#panel];
+    for (const words of this.#words) words.classList.toggle('opposite', opposite);
+  }
+
+  get #words(): HTMLElement[] {
+    return [this.parts[0]!, this.#panel];
+  }
+
+  /** Hands a turn to one of two people. */
+  #hand(side: Side): void {
+    const turned = this.#opposite && side === -1;
+    this.#mover.face(side, turned);
+    for (const words of this.#words) words.classList.toggle('turned', turned);
+    this.#title.textContent = `${named(side, PEOPLE)}’s turn`;
+  }
+
+  /** People throw their own dice, so nobody misses a roll while the last move is still sinking in. */
+  #throw(at: Position, turn: number): Promise<void> {
+    const { board, say, controls } = this.#mover;
+    if (turn > 0) this.#hand(sideAt(this.#match, turn));
+    else this.#title.textContent = 'Who starts?';
+    this.#tray ||= off(at, 1) + off(at, -1) > 0;
+    board.set(at, this.#tray);
+    board.dice();
+    board.choose({ actions: new Map() });
+    this.#mover.stop(turn > 0 && sideAt(this.#match, turn) === -1 ? flip(at) : at);
+    say.textContent = turn > 0 ? `Roll when you’re ready, ${named(sideAt(this.#match, turn), PEOPLE)}.` : 'One die each. The higher goes first, and plays both.';
+    return new Promise((rolled) => {
+      this.#panel.replaceChildren(controls[0]!, button('Roll', rolled));
+      if (document.activeElement === document.body) this.#title.focus({ preventScroll: true });
+    });
   }
 
   /** True once the game is over, or false if the player left. */
@@ -46,20 +91,26 @@ export class Table {
       if (outcome(at)) return true;
       const turn = match.ends.length;
       if (match.rolls.length === turn) {
+        if (this.#people) await this.#throw(at, turn);
+        if (gone()) return false;
         match.rolls.push(this.#rolls.at(turn));
         this.#save();
       }
       const dice = match.rolls[turn]!;
       const side = sideAt(match, turn);
-      if (turn === 0) news = `You rolled ${dice[0]} and the computer ${dice[1]}, so ${side === 1 ? 'you start' : 'it starts'}. `;
+      const person = side === 1 || this.#people;
+      if (turn === 0 && this.#people) news = `White rolled ${dice[0]} and Red ${dice[1]}, so ${named(side, PEOPLE)} starts. `;
+      else if (turn === 0) news = `You rolled ${dice[0]} and the computer ${dice[1]}, so ${side === 1 ? 'you start' : 'it starts'}. `;
       const seen = side === 1 ? at : flip(at);
       const ways = new Turn(seen, dice).results();
       this.#tray ||= off(at, 1) + off(at, -1) > 0;
-      this.#title.textContent = side === 1 ? 'Your turn' : 'Computer’s turn';
+      if (this.#people) this.#hand(side);
+      else this.#title.textContent = side === 1 ? 'Your turn' : 'Computer’s turn';
       this.#panel.replaceChildren(...this.#mover.controls);
       let end: string;
-      if (side === 1) {
-        end = await this.#yours(at, dice, ways, news + (turn === 0 ? '' : `You rolled ${said(dice)}`));
+      if (person) {
+        end = await this.#yours(seen, dice, ways, news + (turn === 0 ? '' : `${this.#people ? named(side, PEOPLE) : 'You'} rolled ${said(dice)}`), side);
+        if (side === -1) end = encode(flip(decode(end)));
         if (gone()) return false;
       } else {
         const steps = await this.#theirs(at, dice, ways, news, turn);
@@ -71,11 +122,12 @@ export class Table {
       }
       match.ends.push(end);
       this.#save();
-      if (side === 1) news = '';
+      if (person) news = '';
     }
   }
 
-  #yours(at: Position, dice: Dice, ways: Map<string, Step[]>, opening: string): Promise<string> {
+  /** A person's turn. Positions are from their own side, the answer included. */
+  #yours(at: Position, dice: Dice, ways: Map<string, Step[]>, opening: string, side: Side): Promise<string> {
     const { board, say } = this.#mover;
     const stuck = ways.size === 1 && [...ways.values()][0]!.length === 0;
     // Buttons that were just switched off leave the keyboard nowhere.
@@ -87,11 +139,11 @@ export class Table {
         this.#mover.ask({ position: at, dice }, this.#tray, opening.trimEnd().replace(/[^.]$/, '$&.'), undefined, true);
         return;
       }
-      board.set(at, this.#tray);
+      board.set(side === 1 ? at : flip(at), this.#tray);
       board.choose({ actions: new Map() });
       this.#mover.stop(at);
       say.textContent = '';
-      void board.roll(dice).then(() => {
+      void board.roll(dice, side).then(() => {
         say.textContent = `${opening}, but can’t move.`;
         this.#panel.replaceChildren(this.#mover.controls[0]!, button('Carry on', () => answer(encode(at))));
       });
@@ -124,14 +176,16 @@ export class Table {
 }
 
 /** The board and the dice of a finished game. */
-export function finished(match: Match): { board: HTMLElement; dice: HTMLElement } {
+export function finished(match: Match, names: Names = NAMES): { board: HTMLElement; dice: HTMLElement } {
   const board = new Board(() => undefined);
-  board.set(position(match), true);
   const turn = match.ends.length - 1;
   const last = turnSteps(match, turn);
   const side = sideAt(match, turn);
+  const person = side === 1 || match.level === undefined;
+  if (person) board.face(side);
+  board.set(position(match), true);
   board.dice(match.rolls[turn], undefined, side);
-  if (side === 1) board.choose({ actions: new Map(), ...endpoints(last) });
+  if (person) board.choose({ actions: new Map(), ...endpoints(last) });
 
   const [you, them] = [countDice(match, 1), countDice(match, -1)];
   const row = (label: string, a: string | number, b: string | number) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, String(a)), h('td', {}, String(b)));
@@ -142,13 +196,13 @@ export function finished(match: Match): { board: HTMLElement; dice: HTMLElement 
     list.append(
       ...match.ends.map((_, i) => {
         const steps = turnSteps(match, i);
-        return h('li', {}, h('strong', {}, sideAt(match, i) === 1 ? 'You' : 'Computer'), ` ${said(match.rolls[i]!)}: ${steps.length ? notation(steps) : 'no move'}`);
+        return h('li', {}, h('strong', {}, short(named(sideAt(match, i), names))), ` ${said(match.rolls[i]!)}: ${steps.length ? notation(steps) : 'no move'}`);
       }),
     );
   });
   const dice = h('div', { class: 'dice' },
     h('table', {},
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Dice'), h('th', { scope: 'col' }, 'You'), h('th', { scope: 'col' }, 'Computer'))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Dice'), ...names.map((name) => h('th', { scope: 'col' }, short(name))))),
       h('tbody', {}, row('Rolls', you.rolls, them.rolls), row('Pips a roll', you.average.toFixed(1), them.average.toFixed(1)), row('Doubles', you.doubles, them.doubles))),
     every);
   return { board: board.el, dice };
@@ -161,16 +215,18 @@ function turnSteps(match: Match, turn: number): Step[] {
   return (side === 1 ? findPlay(from, match.rolls[turn]!, to) : findPlay(flip(from), match.rolls[turn]!, flip(to))) ?? [];
 }
 
-export function verdict({ winner, points }: Outcome): string {
+export function verdict({ winner, points }: Outcome, names: Names = NAMES): string {
   const prize = points === 1 ? '' : points === 2 ? ' a gammon' : ' a backgammon';
-  return winner === 1 ? `You won${prize}!` : `The computer won${prize}`;
+  // Nobody cheers for the computer.
+  const cheer = winner === 1 || names[0] !== 'You';
+  return `${named(winner, names)} won${prize}${cheer ? '!' : ''}`;
 }
 
 /** What the margin means, in words. */
-export function margin({ winner, points, pips }: Outcome): string {
+export function margin({ winner, points, pips }: Outcome, names: Names = NAMES): string {
   const gap = `By ${pips} ${pips === 1 ? 'pip' : 'pips'}.`;
   if (points === 1) return gap;
-  const loser = winner === 1 ? 'The computer' : 'You';
+  const loser = named(-winner as Side, names);
   return points === 2
     ? `${gap} ${loser} didn’t bear off a single checker, so it counts double.`
     : `${gap} ${loser} still had a checker in the winner’s home or on the bar, so it counts three times.`;

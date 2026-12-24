@@ -1,6 +1,6 @@
 import type { Decision } from '../challenges/challenge.ts';
 import { notation } from '../core/notation.ts';
-import { OFF, WHITE_BAR, decode, encode, flip, off, pipCount, type Position } from '../core/position.ts';
+import { OFF, WHITE_BAR, decode, encode, flip, off, pipCount, type Position, type Side } from '../core/position.ts';
 import { Turn, type Dice, type Step } from '../core/rules.ts';
 import { Board, type Choices } from './board.ts';
 import { h } from './dom.ts';
@@ -26,6 +26,8 @@ export class Mover {
   #tapped: (place: Place) => void = () => undefined;
   /** False while the dice roll, and between questions. */
   #open = true;
+  #side: Side = 1;
+  #names: readonly [string, string];
   /** Counts slides, so only the latest one shows its choices when it ends. */
   #slides = 0;
   #tray = false;
@@ -33,10 +35,28 @@ export class Mover {
   /** Changes with every question, so an animation from an earlier one can't bring its choices back. */
   #asked = 0;
 
-  constructor(confirmed: (position: string) => void) {
+  /** `names` go with the pips left, White's first. */
+  constructor(confirmed: (position: string) => void, names: readonly [string, string] = ['You, White', 'Computer, Red']) {
+    this.#names = names;
     this.#confirmed = confirmed;
     this.board = new Board((place) => this.#tapped(place));
     this.controls = [this.#status, h('div', { class: 'pair' }, this.#undo, this.#confirm)];
+  }
+
+  /** Who the next questions are for, and whether they sit at the far side. Their positions are always from their own side. */
+  face(side: Side, turned = false): void {
+    this.#side = side;
+    this.board.face(side, turned);
+  }
+
+  /** From White's side, as the board wants it. */
+  #seen(position: Position): Position {
+    return this.#side === 1 ? position : flip(position);
+  }
+
+  #count(position: Position): void {
+    const line = ([1, -1] as const).map((side, i) => `${this.#names[i]}: ${pipCount(this.#seen(position), side)}`);
+    this.#status.replaceChildren(h('p', { class: 'pips' }, h('span', {}, `${line[0]} pips`), h('span', {}, line[1]!)));
   }
 
   /** `tray` makes room for borne-off checkers. `refuse` can turn down a finished move, saying why. `roll` shows the dice being thrown. */
@@ -49,17 +69,17 @@ export class Mover {
     this.#selected = undefined;
     this.#sliding = false;
     this.#tray = tray;
-    this.board.set(position, tray);
+    this.board.set(this.#seen(position), tray);
     this.#open = !roll;
     if (!roll) return this.#refresh();
     // Already there for screen readers and to hold its space, but out of sight until the dice land.
     this.say.textContent = opening;
     this.say.classList.add('waiting');
     this.#undo.disabled = this.#confirm.disabled = true;
-    this.#status.replaceChildren(pips(position));
+    this.#count(position);
     const asked = this.#asked;
     this.board.choose({ actions: new Map() });
-    void this.board.roll(dice).then(() => {
+    void this.board.roll(dice, this.#side).then(() => {
       if (asked !== this.#asked) return;
       this.say.classList.remove('waiting');
       this.#open = true;
@@ -74,7 +94,7 @@ export class Mover {
     this.#settle();
     this.say.classList.remove('waiting');
     this.#undo.disabled = this.#confirm.disabled = true;
-    if (position) this.#status.replaceChildren(pips(position));
+    if (position) this.#count(position);
   }
 
   /** While a checker slides, everything can be pressed but nothing is marked, as it isn't there yet. */
@@ -92,7 +112,7 @@ export class Mover {
     const targets = new Map([...destinations].map(([to, path]): [Place, number] => [to === OFF ? 'off' : to, path.length]));
     for (const [t, dice] of targets) actions.set(t, dice === 1 ? 'Move here' : `Move here, using ${dice} dice`);
     this.board.choose(this.#sliding ? { actions } : { actions, selected, targets, movable: turn.complete ? undefined : starts });
-    this.board.dice(this.#dice, turn.remaining);
+    this.board.dice(this.#dice, turn.remaining, this.#side);
 
     const done = turn.complete;
     const refused = done ? this.#refuse(encode(turn.position)) : undefined;
@@ -106,7 +126,7 @@ export class Mover {
         : this.#opening;
     this.#undo.disabled = turn.played.length === 0;
     this.#confirm.disabled = !done || refused !== undefined;
-    this.#status.replaceChildren(pips(turn.position));
+    this.#count(turn.position);
 
     this.#tapped = (place) => {
       if (!this.#open) return;
@@ -139,20 +159,20 @@ export class Mover {
   #settle(): void {
     if (!this.#sliding) return;
     this.#sliding = false;
-    this.board.set(this.#turn.position, this.#tray);
+    this.board.set(this.#seen(this.#turn.position), this.#tray);
   }
 
   #move(path: Step[]): Promise<void> {
     for (const step of path) this.#turn.play(step);
-    this.board.dice(this.#dice, this.#turn.remaining);
-    return this.board.play(path);
+    this.board.dice(this.#dice, this.#turn.remaining, this.#side);
+    return this.board.play(path, this.#side);
   }
 
   #takeBack(): void {
     if (!this.#open || this.#turn.played.length === 0) return;
     void this.#slide(() => {
       this.#turn.undo();
-      return this.board.morph(this.#turn.position);
+      return this.board.morph(this.#seen(this.#turn.position));
     });
   }
 
@@ -162,9 +182,6 @@ export class Mover {
     this.#confirmed(encode(this.#turn.position));
   }
 }
-
-const pips = (position: Position) =>
-  h('p', { class: 'pips' }, h('span', {}, `You, White: ${pipCount(position, 1)} pips`), h('span', {}, `Computer, Red: ${pipCount(position, -1)}`));
 
 /** Where the checkers left and landed, leaving out stops along the way. */
 export function endpoints(steps: readonly Step[]): { ghosts: Place[]; arrivals: Place[] } {

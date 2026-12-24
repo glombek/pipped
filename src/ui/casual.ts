@@ -20,6 +20,8 @@ export abstract class Casual extends Shell {
   protected brain: Brain;
   protected game: Named;
   protected key: string;
+  /** What to call White and Red. */
+  protected names: [string, string] = ['You', 'The computer'];
   #base: string;
 
   constructor(root: HTMLElement, base: string, game: Named) {
@@ -42,6 +44,10 @@ export abstract class Casual extends Shell {
   protected abstract detail(match: Match): string;
   /** Whether this game asks the computer player for anything. */
   protected abstract needsBrain(match: Match): boolean;
+  /** Whether the players sit across from each other. */
+  protected opposite(): boolean {
+    return false;
+  }
   /** Called once, when a game ends. */
   protected ended(_match: Match, _end: Outcome): void {}
   /** Goes under the board once a game has ended, above the dice. */
@@ -79,7 +85,7 @@ export abstract class Casual extends Shell {
         const end = match.ends.length === match.rolls.length && outcome(position(match));
         if (end) this.ended(match, end);
       };
-      const table = new Table(match, randomRolls, this.brain, save, this.game.name, this.detail(match));
+      const table = new Table(match, randomRolls, this.brain, save, this.game.name, this.detail(match), this.opposite());
       const screen = this.show('play', ...table.parts);
       if (await table.run(() => screen !== this.screen)) this.#result(match);
     } catch (error) {
@@ -98,11 +104,11 @@ export abstract class Casual extends Shell {
 
   #result(match: Match): void {
     const end = outcome(position(match))!;
-    const { board, dice } = finished(match);
+    const { board, dice } = finished(match, this.names);
     this.show(
       'review',
       h('div', { class: 'head' }, header(this.game.name, this.detail(match)),
-        h('div', { class: 'ending' }, h('h1', {}, verdict(end)), h('p', { class: 'say' }, margin(end)))),
+        h('div', { class: 'ending' }, h('h1', {}, verdict(end, this.names)), h('p', { class: 'say' }, margin(end, this.names)))),
       board,
       h('div', { class: 'below' }, ...this.after(match, end).filter((c): c is Node => c instanceof Node), dice),
     );
