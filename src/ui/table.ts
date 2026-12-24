@@ -110,7 +110,7 @@ export class Table {
       await wait(turn === 0 ? 2 * PAUSE : PAUSE);
     };
     const [end] = await Promise.all([
-      this.#brain.choose(encode(flip(at)), dice, this.#match.level, this.#rolls.chance(turn)),
+      this.#brain.choose(encode(flip(at)), dice, this.#match.level!, this.#rolls.chance(turn)),
       seen(),
     ]);
     const steps = ways.get(end);

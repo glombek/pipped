@@ -1,7 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
-const atRoot = 'http://localhost:4173/';
-const underRepo = 'http://localhost:4174/pipped/';
+/** Another number lets two copies of the project run their tests at once. */
+const port = Number(process.env.E2E_PORT ?? 4173);
+const atRoot = `http://localhost:${port}/`;
+const underRepo = `http://localhost:${port + 1}/pipped/`;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -13,11 +15,11 @@ export default defineConfig({
     { name: 'repo-path', use: { baseURL: underRepo }, grep: /@base/ },
   ],
   webServer: [
-    { command: 'npx astro build && node scripts/serve.ts', url: atRoot + 'on-a-roll', reuseExistingServer: false },
+    { command: 'npx astro build && node scripts/serve.ts', url: atRoot + 'on-a-roll', env: { PORT: String(port) }, reuseExistingServer: false },
     {
       command: 'npx astro build --outDir dist-repo && node scripts/serve.ts',
       url: underRepo + 'on-a-roll',
-      env: { BASE_PATH: '/pipped/', PORT: '4174', DIST: 'dist-repo' },
+      env: { BASE_PATH: '/pipped/', PORT: String(port + 1), DIST: 'dist-repo' },
       reuseExistingServer: false,
     },
   ],

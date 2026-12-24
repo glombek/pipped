@@ -5,7 +5,7 @@ import { Turn } from '../../src/core/rules.ts';
 import { FILE, Judge } from '../../src/engine/net.ts';
 import { choose } from '../../src/engine/player.ts';
 import { START, outcome, position, sideAt, type Match } from '../../src/game/match.ts';
-import { LAUNCH_NOON, playMove } from '../play.ts';
+import { LAUNCH_NOON, ROOT, playMove } from '../play.ts';
 
 const judge = new Judge(new Uint8Array(readFileSync(`public/${FILE}`)).buffer);
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
@@ -76,7 +76,7 @@ test('everyone gets the same rolls, whatever they play', async ({ page, browser 
   await other.clock.install({ time: new Date(LAUNCH_NOON) });
   const games: Match[] = [];
   for (const [one, best] of [[page, true], [other, false]] as const) {
-    await one.goto(new URL('preloaded-dice', 'http://localhost:4173/').href);
+    await one.goto(new URL('preloaded-dice', ROOT).href);
     await button(one, 'Play game #1').click();
     for (let i = 0; i < 3; i++) {
       if (best) await playOn(one, DAILY, 1);
@@ -288,7 +288,7 @@ test('the header leads home from every screen', async ({ page }) => {
 });
 
 test('quick taps in one place are held back from zooming, but still count', async ({ browser }) => {
-  const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', baseURL: ROOT });
   await page.clock.install({ time: new Date(LAUNCH_NOON) });
   await turnAt(page, START, [6, 4]);
   await page.evaluate(() => {
@@ -325,7 +325,7 @@ test('turning the phone mid-move keeps the move, and bearing off works sideways'
 });
 
 test('two fingers can still pinch', async ({ browser }) => {
-  const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', baseURL: ROOT });
   await page.clock.install({ time: new Date(LAUNCH_NOON) });
   await turnAt(page, START, [6, 4]);
   await page.evaluate(() => {
@@ -387,7 +387,7 @@ test('on an iPhone, a finger that slips a little still counts', async ({ page })
 
 test('says so while the computer player is loading', async ({ browser }) => {
   // Without the service worker, so the slow download is the one that counts.
-  const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce', baseURL: ROOT });
   let send!: () => void;
   const held = new Promise<void>((done) => (send = done));
   await page.route('**/engine/*', async (route) => {
@@ -403,7 +403,7 @@ test('says so while the computer player is loading', async ({ browser }) => {
 });
 
 test('a lit Confirm always takes the press, once, even if the finger slips', async ({ browser }) => {
-  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', baseURL: ROOT });
   await page.clock.install({ time: new Date(LAUNCH_NOON) });
   await turnAt(page, START, [6, 4]);
   const cdp = await page.context().newCDPSession(page);

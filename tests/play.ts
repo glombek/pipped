@@ -5,6 +5,8 @@ import { parseChallenge, type Decision } from '../src/challenges/challenge.ts';
 import { decode } from '../src/core/position.ts';
 import { findPlay } from '../src/core/rules.ts';
 
+/** Where the tests serve the site. */
+export const ROOT = `http://localhost:${process.env.E2E_PORT ?? 4173}/`;
 export const LAUNCH_NOON = '2026-12-24T12:00:00';
 
 export const challenge = (n: number) =>

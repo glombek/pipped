@@ -12,7 +12,7 @@ import * as draw from './drawings.ts';
 import { brand, button, deviceStorage, header, sharing, tapping } from './shell.ts';
 import { Table, finished, margin, verdict } from './table.ts';
 
-const detail = (number: number, { level }: Match): string => `#${number} · ${LEVELS[level].label}`;
+const detail = (number: number, { level }: Match): string => `#${number} · ${LEVELS[level ?? levelFor(number)].label}`;
 
 export const matchKey = (number: number): string => `pipped:${GAME.type}:${number}`;
 

@@ -58,7 +58,7 @@ test('wrong tries, a repeat, a reload and then the answer', async ({ page }) => 
   await expect(page.locator('.rows .row')).toHaveCount(2);
   await button(page, 'Share result').click();
   await expect(page.getByText('Copied. Paste it to a friend.')).toBeVisible();
-  expect(await page.evaluate(() => (window as any).copied)).toMatch(/^Pipped: Blot #1\nGot it in 2\n🛑⚪\nhttp:\/\/localhost:4173\/blot\?c=1#1\.1\.\w{4}\.$/u);
+  expect(await page.evaluate(() => (window as any).copied)).toMatch(/^Pipped: Blot #1\nGot it in 2\n🛑⚪\nhttp:\/\/localhost:\d+\/blot\?c=1#1\.1\.\w{4}\.$/u);
 });
 
 test('running out of tries shows the answer', async ({ page }) => {

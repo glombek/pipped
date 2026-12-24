@@ -3,10 +3,15 @@ import { CHECKERS, decode, off, pipCount, type Position, type Side } from '../co
 import type { Dice } from '../core/rules.ts';
 import type { Level } from '../engine/player.ts';
 
-/** One game against the computer, saved after every roll and every turn. */
+/** One game, saved after every roll and every turn. */
 export interface Match {
   schema: 1;
-  level: Level;
+  /** How well the computer plays Red. Left out when Red is a person. */
+  level?: Level;
+  /** The tutor checks each move before it's final. */
+  tutor?: true;
+  /** When this game is part of a match: the points that win it, and White's and Red's before this game. */
+  race?: { to: number; before: [number, number] };
   startedOn: Day;
   /** The rolls so far, the current one included, so that closing the app can't change it. The first has White's die, then Red's. */
   rolls: Dice[];
@@ -18,7 +23,7 @@ export const START = '.B....e.c...Ee...C.E....b.';
 /** Far more than any real game, but it keeps a damaged save from being read forever. */
 const MOST_TURNS = 2000;
 
-export const begin = (level: Level, startedOn: Day): Match => ({ schema: 1, level, startedOn, rolls: [], ends: [] });
+export const begin = (level: Level | undefined, startedOn: Day, extra: Pick<Match, 'tutor' | 'race'> = {}): Match => ({ schema: 1, ...(level && { level }), ...extra, startedOn, rolls: [], ends: [] });
 
 export const position = (match: Match): Position => decode(match.ends.at(-1) ?? START);
 
@@ -45,12 +50,17 @@ export function outcome(at: Position): Outcome | undefined {
   return { winner, points: off(at, loser) > 0 ? 1 : stuck ? 3 : 2, pips: pipCount(at, loser) };
 }
 
+const goodRace = ({ to, before }: NonNullable<Match['race']>): boolean =>
+  Number.isInteger(to) && to > 0 && Array.isArray(before) && before.length === 2 && before.every((n) => Number.isInteger(n) && n >= 0 && n < to);
+
 export function readMatch(raw: string | null): Match | undefined {
   try {
     const m = JSON.parse(raw ?? 'null') as Match | null;
     const ok =
       m?.schema === 1 &&
-      ['easy', 'medium', 'hard'].includes(m.level) &&
+      (m.level === undefined || ['easy', 'medium', 'hard'].includes(m.level)) &&
+      (m.tutor === undefined || m.tutor === true) &&
+      (m.race === undefined || goodRace(m.race)) &&
       typeof m.startedOn === 'string' &&
       Array.isArray(m.rolls) &&
       Array.isArray(m.ends) &&

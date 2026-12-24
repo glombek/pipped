@@ -41,7 +41,7 @@ test('mistakes, then sharing, then looking back', async ({ page }) => {
   await button(page, 'Share result').click();
   await expect(page.getByText('Copied. Paste it to a friend.')).toBeVisible();
   const text: string = await page.evaluate(() => (window as any).copied);
-  expect(text).toMatch(/^Pipped: On a roll #1\n\d+\/100\n🛑⚪{7}\nhttp:\/\/localhost:4173\/on-a-roll\?c=1#1\.1\.[0-9a-z]{16}\.Joe$/u);
+  expect(text).toMatch(/^Pipped: On a roll #1\n\d+\/100\n🛑⚪{7}\nhttp:\/\/localhost:\d+\/on-a-roll\?c=1#1\.1\.[0-9a-z]{16}\.Joe$/u);
   await page.locator('.rows .row').first().click();
   await expect(heading(page, 'Big blunder')).toBeVisible();
   await expect(page.getByText(/^Ranked \d+(st|nd|rd|th) of \d+ moves$/)).toBeVisible();
