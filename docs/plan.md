@@ -245,7 +245,7 @@ The UI needs its own **TypeScript rules module**: the engine only returns finish
 - Test the `nets` networks, and check what `analyze` returns when no move is possible.
 - **Done when:** the numbers show a weekly run can comfortably keep up.
 
-**Measured, in a 4-core container (not yet on a GitHub runner):** @@TIMES@@ A week's worth takes under a quarter of an hour, so a weekly run keeps up easily. The first run has to fill the 90 days and takes one to two hours. The noise in the gap between two moves is about 0.008, against the 0.02 "as good as best" line. When no move is possible the engine returns the position unchanged.
+**Measured, in a 4-core container (not yet on a GitHub runner):** over the first 20 challenges, each took 51 to 201 seconds (average 88, with other work running) and 3.6 to 13.4 KB (average 7.7). A week's worth takes under a quarter of an hour, so a weekly run keeps up easily. Filling the first 90 days takes about 2 hours. The noise in the gap between two moves should be about 0.008 (estimated from 0.010 to 0.015 measured with half as many games), against the 0.02 "as good as best" line. When no move is possible the engine returns the position unchanged.
 
 **1.2 Rules, board and deployment**
 - Rules module, SVG board, tap-to-move, undo, confirm, animations.
