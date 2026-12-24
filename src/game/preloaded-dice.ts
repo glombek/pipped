@@ -4,8 +4,16 @@ import type { Level } from '../engine/player.ts';
 import { rolls, type Rolls } from './dice.ts';
 import type { Outcome } from './match.ts';
 
-/** Changing either of these changes every past game, so give the game a new `type` instead. */
-export const LEVEL: Level = 'medium';
+/**
+ * How well the computer plays that day: mostly medium, sometimes easy, now and then hard.
+ *
+ * Changing this or the rolls changes every past game, so give the game a new `type` instead.
+ */
+export function levelFor(number: number): Level {
+  // These words also keep the first games, played before levels varied, at medium.
+  const chance = rolls(`preloaded-dice how good ${number}`).chance(0);
+  return chance < 0.65 ? 'medium' : chance < 0.9 ? 'easy' : 'hard';
+}
 export const rollsFor = (number: number): Rolls => rolls(`preloaded-dice ${number}`);
 
 /** "Won by 34 pips", with the pips the loser still had to go. */

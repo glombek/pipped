@@ -13,7 +13,7 @@ import { Daily } from './daily.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
-import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
+import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
 
 const WORDS = ['No', 'One', 'Two', 'Three'];
 
@@ -194,8 +194,7 @@ export class Blot extends Daily {
           !solved && h('li', {}, h('div', { class: 'row answer' }, h('span', {}, 'Best'), h('strong', { class: 'when' }, notation(bestSteps)), h('span', {}, `${percent(best.win)} to win`)))),
         this.#sharing(saved, 'Share result'),
         button('What the marks mean', () => this.#help(saved.number), 'quiet'),
-        button('All puzzles', () => this.history(), 'quiet'),
-        homeLink()),
+        button('All puzzles', () => this.history(), 'quiet')),
     );
     const tray = needsTray(decision);
     board.dice(decision.dice);

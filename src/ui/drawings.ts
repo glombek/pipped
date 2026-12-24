@@ -72,5 +72,6 @@ export const perfectArt = () => art(Array.from({ length: 8 }, (_, i) => checker(
 
 const icon = (paths: string) => () =>
   drawing(`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${paths}</svg>`);
+export const backIcon = icon('<path d="m15 5-7 7 7 7"/>');
 export const undoIcon = icon('<path d="M8 5 3 10l5 5"/><path d="M3 10h11a6 6 0 0 1 0 12h-3"/>');
 export const shareIcon = icon('<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7h14v-7"/>');

@@ -3,7 +3,7 @@ import { Unavailable, type Index } from '../challenges/load.ts';
 import { linkedNumber, type SharedResult } from '../challenges/share.ts';
 import { dayOf, formatDay, localDay, numberOn } from '../core/dates.ts';
 import { h } from './dom.ts';
-import { Shell, homeLink, brand, button } from './shell.ts';
+import { Shell, brand, button } from './shell.ts';
 
 /** Where a game finds out what's on, and saves the days ahead for playing offline. */
 export interface Source {
@@ -107,7 +107,6 @@ export abstract class Daily extends Shell {
       h('h1', {}, `All ${noun}s`),
       rows.length > 0 ? h('ul', { class: 'rows' }, ...rows) : h('p', {}, `The first ${noun} hasn’t opened yet.`),
       button('Back to today', () => this.home(today)),
-      homeLink(),
     );
   }
 

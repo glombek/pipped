@@ -3,13 +3,16 @@ import type { SharedResult } from '../challenges/share.ts';
 import { Keep } from '../challenges/store.ts';
 import { localDay } from '../core/dates.ts';
 import { Brain, engineFile } from '../engine/brain.ts';
-import { LEVEL, decodeGame, headline, rating, rollsFor, shareGame, unpack } from '../game/preloaded-dice.ts';
+import { decodeGame, headline, levelFor, rating, rollsFor, shareGame, unpack } from '../game/preloaded-dice.ts';
+import { LEVELS } from '../engine/player.ts';
 import { begin, outcome, position, readMatch, type Match, type Outcome } from '../game/match.ts';
 import { Daily } from './daily.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
-import { homeLink, brand, button, deviceStorage, header, sharing, tapping } from './shell.ts';
+import { brand, button, deviceStorage, header, sharing, tapping } from './shell.ts';
 import { Table, finished, margin, verdict } from './table.ts';
+
+const detail = (number: number, { level }: Match): string => `#${number} · ${LEVELS[level].label}`;
 
 export const matchKey = (number: number): string => `pipped:${GAME.type}:${number}`;
 
@@ -56,6 +59,7 @@ export class PreloadedDice extends Daily {
       h('div', { class: 'panel' },
         h('div', {}, brand(), h('h1', {}, GAME.name)),
         h('p', { class: 'lead' }, ...lead),
+        h('p', {}, 'Computer: ', h('strong', {}, LEVELS[match?.level ?? levelFor(number)].label)),
         h('div', { class: 'actions' },
           button(`${match ? 'Carry on with' : 'Play'} game #${number}`, () => void this.#play(number)),
           button('How it works', () => this.#help(number), 'quiet'),
@@ -72,7 +76,7 @@ export class PreloadedDice extends Daily {
       tapping(),
       h('p', {}, 'The day’s dice are rolled in advance, fairly, for you and for the computer. Everyone gets the same ones. Your tenth roll is the same as everyone else’s tenth. What changes is where the checkers are when it comes.'),
       h('p', {}, 'If the loser hasn’t borne off a checker it’s a gammon, worth double. If they also still have one on the bar or in the winner’s home, it’s a backgammon, worth three times. Between friends, the better result wins, then the bigger lead in pips.'),
-      h('p', { class: 'fine' }, 'The computer plays at the Medium level of Free play. It never knows the rolls to come. It uses wildbg’s neural networks, on your device.'),
+      h('p', { class: 'fine' }, 'The computer’s level changes from day to day, and is the same for everyone: usually Medium, sometimes Easy, and now and then Hard. They’re the same levels as in Free play. It never knows the rolls to come. It uses wildbg’s neural networks, on your device.'),
       button('Back', () => this.home(number)),
       h('p', { class: 'fine' }, h('a', { href: 'licences.txt' }, 'Licences')),
     );
@@ -85,9 +89,9 @@ export class PreloadedDice extends Daily {
       await this.#brain.ready();
       if (start !== this.screen) return;
       void navigator.storage?.persist?.().catch(() => undefined);
-      const match = this.#load(number) ?? begin(LEVEL, localDay());
+      const match = this.#load(number) ?? begin(levelFor(number), localDay());
       const save = () => this.#store.write(matchKey(number), JSON.stringify(match));
-      const table = new Table(match, rollsFor(number), this.#brain, save, GAME.name, `#${number}`);
+      const table = new Table(match, rollsFor(number), this.#brain, save, GAME.name, detail(number, match));
       const screen = this.show('play', ...table.parts);
       if (await table.run(() => screen !== this.screen)) this.enter(number);
     } catch (error) {
@@ -99,15 +103,14 @@ export class PreloadedDice extends Daily {
     const { board, dice } = finished(match);
     this.show(
       'review',
-      h('div', { class: 'head' }, header(GAME.name, `#${number}`),
+      h('div', { class: 'head' }, header(GAME.name, detail(number, match)),
         h('div', { class: 'ending' }, h('h1', {}, verdict(end)), h('p', { class: 'say' }, margin(end)))),
       board,
       h('div', { class: 'below' },
         this.#sharing(number, end, 'Share result'),
         dice,
         button('How it works', () => this.#help(number), 'quiet'),
-        button('All games', () => this.history(), 'quiet'),
-        homeLink()),
+        button('All games', () => this.history(), 'quiet')),
     );
   }
 

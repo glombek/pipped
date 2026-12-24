@@ -13,7 +13,7 @@ import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
 import { Daily } from './daily.ts';
-import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
+import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -255,7 +255,6 @@ export class App extends Daily {
       this.#sharing(saved, 'Share result'),
       button('What the marks mean', () => this.#help(saved.number), 'quiet'),
       button('All challenges', () => this.history(), 'quiet'),
-      homeLink(),
     );
   }
 

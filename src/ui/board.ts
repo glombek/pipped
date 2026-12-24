@@ -106,6 +106,7 @@ export class Board {
   /** Shows a position at once. `tray` makes room for checkers borne off. */
   set(position: Position, tray: boolean): void {
     this.#tray = tray;
+    this.el.classList.toggle('trays', tray);
     this.#all = [];
     for (const side of [1, -1] as const) {
       const add = (place: Place, count: number) => {

@@ -37,7 +37,12 @@ export function buzzing(el: HTMLElement, tapped: () => void): HTMLInputElement |
   el.addEventListener('click', tapped);
   const toggle = h('input', { type: 'checkbox', switch: true, class: 'tick', tabindex: -1, 'aria-hidden': 'true' });
   // Lets the switch finish, tick included, before anything about it changes.
-  toggle.addEventListener('change', () => setTimeout(tapped));
+  let last = -Infinity;
+  toggle.addEventListener('change', ({ timeStamp }) => {
+    // In case a quick second tap arrives both as itself and passed on by zoom.ts.
+    if (timeStamp - last > 60) setTimeout(tapped);
+    last = timeStamp;
+  });
   return toggle;
 }
 

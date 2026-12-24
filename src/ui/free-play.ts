@@ -8,7 +8,7 @@ import { randomRolls } from '../game/dice.ts';
 import { begin, outcome, position, readMatch, type Match } from '../game/match.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
-import { Shell, homeLink, brand, button, deviceStorage, header, tapping } from './shell.ts';
+import { Shell, brand, button, deviceStorage, header, tapping } from './shell.ts';
 import { Table, finished, margin, verdict } from './table.ts';
 
 const KEY = `pipped:${GAME.type}`;
@@ -118,7 +118,6 @@ export class FreePlay extends Shell {
           ? 'The computer player isn’t saved on your device yet. Connect to the internet once and you can play offline from then on.'
           : error instanceof Error ? `${error.message}.` : 'Please try again.'),
         button('Try again', () => void this.#play(match)),
-        homeLink(),
       );
     }
   }
@@ -137,8 +136,7 @@ export class FreePlay extends Shell {
         h('p', {}, `You’ve won ${won} of ${played} on ${label}.`),
         button('Play again', () => void this.#play(begin(match.level, localDay()))),
         button('Change the level', () => this.#home(), 'second'),
-        dice,
-        homeLink()),
+        dice),
     );
   }
 }

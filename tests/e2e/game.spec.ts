@@ -210,9 +210,9 @@ for (const [width, height] of [[390, 780], [360, 640]] as const) {
   });
 }
 
-test('tapping twice never zooms', async ({ page }) => {
+test('nothing on the page asks to zoom', async ({ page }) => {
   await turnAt(page, START, [6, 4]);
-  const zooming = await page.evaluate(() => [...document.querySelectorAll('body, body *')].filter((el) => getComputedStyle(el).touchAction !== 'manipulation').length);
+  const zooming = await page.evaluate(() => [...document.querySelectorAll('body, body *')].filter((el) => getComputedStyle(el).touchAction !== 'pan-x pan-y').length);
   expect(zooming).toBe(0);
 });
 
@@ -250,4 +250,60 @@ test('on an iPhone, the finger lands on a real switch', async ({ page }) => {
   await page.locator('[data-place="13"]').focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-place="13"]')).toHaveAccessibleName(/Selected$/);
+});
+
+test('some days the computer is easier or harder', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const [day, number, level] of [['2026-12-24', 1, 'Medium'], ['2026-12-29', 6, 'Easy'], ['2027-01-10', 18, 'Hard']] as const) {
+    await page.clock.setFixedTime(new Date(`${day}T12:00:00`));
+    await page.goto('preloaded-dice');
+    await page.reload();
+    await expect(page.getByText(`Computer: ${level}`)).toBeVisible();
+    await button(page, `Play game #${number}`).click();
+    await expect(page.getByText(`#${number} · ${level}`)).toBeVisible();
+    await expect.poll(async () => (await saved(page, `pipped:preloaded-dice:${number}`)).level).toBe(level.toLowerCase());
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the header leads home from every screen', async ({ page }) => {
+  const home = page.getByRole('link', { name: 'Pipped daily backgammon' });
+  for (const path of ['on-a-roll', 'blot', 'preloaded-dice', 'free-play']) {
+    await page.goto(path);
+    for (const open of [undefined, 'How it works', /^All /] as const) {
+      if (open && !(await button(page, open).count())) continue;
+      if (open) await button(page, open).click();
+      await expect(home).toHaveAttribute('href', './');
+      await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
+      if (open) await page.goto(path);
+    }
+  }
+  await home.click();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+});
+
+test('quick taps in one place are held back from zooming, but still count', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  await page.clock.install({ time: new Date(LAUNCH_NOON) });
+  await turnAt(page, START, [6, 4]);
+  await page.evaluate(() => {
+    (window as any).held = [];
+    addEventListener('touchend', (e) => (window as any).held.push(e.defaultPrevented));
+  });
+  const place = page.locator('[data-place="24"]');
+  const box = (await place.boundingBox())!;
+  const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + 60);
+  await tap();
+  await expect(place).toHaveAccessibleName(/Selected$/);
+  await tap();
+  await expect(place).toHaveAccessibleName(/Select$/);
+  expect(await page.evaluate(() => (window as any).held)).toEqual([false, true]);
+  await page.close();
+});
+
+test('the finished board keeps its full width', async ({ page }) => {
+  await turnAt(page, '.a...................O....', [6, 5]);
+  await playOn(page, FREE);
+  await expect(page.getByRole('heading', { name: 'You won a gammon!' })).toBeVisible();
+  expect((await page.locator('.surface').boundingBox())!.width).toBeGreaterThanOrEqual((await page.locator('.board').boundingBox())!.width - 1);
 });

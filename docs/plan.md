@@ -220,7 +220,7 @@ Choose the daily from the player's **local date**, counted in calendar days from
 
 Two games share one table (`src/ui/table.ts`):
 
-- **Preloaded dice** (`/preloaded-dice`) is daily. Everyone gets the same rolls, for both sides, turn by turn. It shares the other games' launch date, so the numbers match. The computer plays at Medium.
+- **Preloaded dice** (`/preloaded-dice`) is daily. Everyone gets the same rolls, for both sides, turn by turn. It shares the other games' launch date, so the numbers match. The computer's level depends on the number: about 65% Medium, 25% Easy and 10% Hard. The first five games are all Medium.
 - **Free play** (`/free-play`) uses new random dice each time, with three levels and a tally of games won.
 
 ### The computer player
@@ -234,7 +234,7 @@ Two games share one table (`src/ui/table.ts`):
 
 - Free play uses `crypto.getRandomValues`, throwing away numbers that would favour low faces.
 - Preloaded dice works out each roll from its number and the turn, so it needs no files and never runs out. **Never change `src/game/dice.ts` or `src/game/preloaded-dice.ts` in a way that changes those rolls or the level**: it would change games people have already shared. A unit test pins game #1. Someone could work out future rolls from the public code. That's accepted, like the published answers.
-- Medium's choices in Preloaded dice come from the number and turn too, so the same moves always lead to the same game.
+- The computer's choices in Preloaded dice come from the number and turn too, so the same moves always lead to the same game.
 - The opening roll is one die each, rolled again if they tie. The higher starts and plays both.
 - Every roll is saved before it's shown, so reloading can't change it. The result shows dice counts for both sides and a list of every roll and move.
 

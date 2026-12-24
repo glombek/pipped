@@ -34,13 +34,12 @@ export abstract class Shell {
 
 export const percent = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;
 
-export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, h('strong', {}, 'Pipped'), ' daily backgammon'));
+/** At the top of every screen, and the way back to the list of games. */
+export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, draw.backIcon(), h('strong', {}, 'Pipped'), ' daily backgammon'));
 
 /** For every game's help. */
 export const tapping = () =>
   h('p', {}, 'Checkers with a blue ring can move. Tap one, then tap where it should go. Yellow places take one die, and pink ones take more, with a dot for each. A double is played four times.');
-
-export const homeLink = () => h('a', { class: 'quiet', href: './' }, 'Home');
 
 export const header = (name: string, detail: string) =>
   h('header', {}, brand(), h('div', { class: 'title' }, h('span', { class: 'game' }, name), h('span', { class: 'number' }, detail)));

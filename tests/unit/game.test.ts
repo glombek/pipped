@@ -7,7 +7,7 @@ import { results, turned } from '../../src/engine/moves.ts';
 import { FILE, Judge } from '../../src/engine/net.ts';
 import { choose, glance } from '../../src/engine/player.ts';
 import { die, randomRolls, rolls } from '../../src/game/dice.ts';
-import { decodeGame, headline, pack, rating, rollsFor, shareGame, unpack } from '../../src/game/preloaded-dice.ts';
+import { decodeGame, headline, levelFor, pack, rating, rollsFor, shareGame, unpack } from '../../src/game/preloaded-dice.ts';
 import { START, begin, countDice, outcome, readMatch, sideAt, type Outcome } from '../../src/game/match.ts';
 import { encodeResult } from '../../src/challenges/share.ts';
 
@@ -45,6 +45,16 @@ describe('dice', () => {
   test('numbers that would favour low faces are thrown away', () => {
     const bits = [2 ** 32 - 1, 2 ** 32 - 4, 5];
     expect(die(() => bits.shift()!)).toBe(6);
+  });
+
+  test('the daily level is mostly medium, sometimes easy, now and then hard', () => {
+    const levels = Array.from({ length: 1000 }, (_, i) => levelFor(i + 1));
+    // Published too. The first games were played when every one was medium.
+    expect(levels.slice(0, 20).map((l) => l[0]).join('')).toBe('mmmmmemmmmmemmmmmheh');
+    const share = (level: string) => levels.filter((l) => l === level).length / 1000;
+    expect(share('medium')).toBeCloseTo(0.65, 1);
+    expect(share('easy')).toBeCloseTo(0.25, 1);
+    expect(share('hard')).toBeCloseTo(0.1, 1);
   });
 
   test('the opening roll is never a double', () => {
