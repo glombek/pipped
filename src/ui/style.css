@@ -113,6 +113,7 @@ button:disabled { cursor: default; }
 .row .n { width: 14px; color: var(--mint); }
 .row .when { flex: 1; }
 .row > strong { min-width: 34px; text-align: right; }
+.row > .when { text-align: start; }
 .small-dice { flex: none; }
 .sharing { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 12px; }
 .sharing > button, .sharing > p { grid-column: 1 / -1; }
@@ -131,6 +132,14 @@ textarea { margin-top: 6px; }
 
 .update { position: fixed; z-index: 1; inset: auto 12px max(12px, env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 14px; background: var(--cream); color: var(--ground); font-weight: 600; }
 .update button { min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--ground); color: var(--cream); font-weight: 700; }
+
+.marks.tries { gap: 12px; }
+.marks.tries .mark { width: 34px; height: 34px; }
+.ending h1 { font-size: 40px; line-height: 1.05; font-weight: 800; letter-spacing: -1px; }
+.row.answer { margin-top: 4px; padding: 6px 14px; border: 0; border-radius: 12px; background: var(--cream); color: var(--ground); }
+.wide.second { width: 100%; }
+.rival { display: flex; justify-content: space-between; align-items: center; }
+.rival > div > strong { font-size: 20px; }
 
 @media (max-height: 660px) and (orientation: portrait) {
   .head, .below, .top, #app[data-screen] { gap: 7px; }

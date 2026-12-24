@@ -1,0 +1,105 @@
+import type { Game } from '../challenges/games.ts';
+import { Unavailable } from '../challenges/load.ts';
+import { MAX_NAME, cleanName } from '../challenges/share.ts';
+import type { Store } from '../challenges/store.ts';
+import { SCORING, type Mark } from '../core/scoring.ts';
+import { h } from './dom.ts';
+import * as draw from './drawings.ts';
+
+/** What every game's screens have in common. */
+export abstract class Shell {
+  #root: HTMLElement;
+  /** Raised whenever a new screen replaces the old one, so late animations know to stop. */
+  protected screen = 0;
+  /** True while leaving would interrupt a round. The update prompt waits for it. */
+  busy = false;
+  onScreen: () => void = () => undefined;
+
+  constructor(root: HTMLElement) {
+    this.#root = root;
+  }
+
+  abstract start(): Promise<void>;
+
+  protected show(name: string, ...content: (Node | false | undefined)[]): number {
+    this.#root.dataset.screen = name;
+    this.#root.replaceChildren(...content.filter((c): c is Node => c instanceof Node));
+    scrollTo(0, 0);
+    const heading = this.#root.querySelector<HTMLElement>('h1');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus({ preventScroll: true });
+    this.busy = name === 'play';
+    this.onScreen();
+    return ++this.screen;
+  }
+
+  protected problem(error: unknown, retry: () => void, says: { offline: string; others: string; list: () => void }): void {
+    const offline = error instanceof Unavailable;
+    this.show(
+      'message',
+      brand(),
+      h('h1', {}, offline ? 'You’re offline' : 'Something went wrong'),
+      h('p', {}, offline ? says.offline : error instanceof Error ? `${error.message}.` : 'Please try again.'),
+      button('Try again', retry),
+      button(says.others, says.list, 'quiet'),
+    );
+  }
+}
+
+export const percent = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;
+
+export const brand = () => h('p', { class: 'brand' }, h('strong', {}, 'Pipped'), ' daily backgammon');
+
+export const header = (game: Game, number: number) =>
+  h('header', {}, brand(), h('div', { class: 'title' }, h('span', { class: 'game' }, game.name), h('span', { class: 'number' }, `#${number}`)));
+
+export const button = (text: string, onclick: () => void, kind = 'main') => h('button', { type: 'button', class: kind, onclick }, text);
+
+export function marksKey(): HTMLElement {
+  const { bestUpTo, smallUpTo, blunderUpTo, marks } = SCORING;
+  const row = (kind: Mark, detail: string) =>
+    h('li', {}, draw.mark(kind), h('div', {}, h('strong', {}, marks[kind].label), h('span', {}, detail)));
+  return h('ul', { class: 'key' },
+    row('best', `Or as good as: within ${bestUpTo / 1000} points a game`),
+    row('small', `Costs up to ${smallUpTo / 1000} points a game`),
+    row('blunder', `Costs up to ${blunderUpTo / 1000} points a game`),
+    row('big', 'Costs more than that'));
+}
+
+export function deviceStorage(): Storage | undefined {
+  try {
+    return localStorage;
+  } catch {
+    return undefined; // Blocked by the browser. Results last until the app closes.
+  }
+}
+
+/** The name box and share button. `message` gets the player's name. */
+export function sharing(store: Store, text: string, message: (name: string) => string): HTMLElement {
+  const name = h('input', { id: 'name', type: 'text', maxlength: MAX_NAME, autocomplete: 'given-name', value: store.name, placeholder: 'Optional' });
+  name.addEventListener('change', () => (store.name = cleanName(name.value)));
+  const said = h('p', { class: 'fine', 'aria-live': 'polite' });
+  const share = async () => {
+    const words = message(cleanName(name.value));
+    if (navigator.share) {
+      try {
+        return await navigator.share({ text: words });
+      } catch (error) {
+        if ((error as Error).name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(words);
+      said.textContent = 'Copied. Paste it to a friend.';
+    } catch {
+      const box = h('textarea', { readonly: true, rows: 6, 'aria-label': 'Your result to copy' });
+      box.value = words;
+      said.replaceChildren('Copy this:', box);
+      box.select();
+    }
+  };
+  return h('div', { class: 'sharing' },
+    h('label', { for: 'name' }, 'Your name, for friends'), name,
+    h('button', { type: 'button', class: 'main', onclick: () => void share() }, draw.shareIcon(), text),
+    said);
+}

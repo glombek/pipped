@@ -1,5 +1,5 @@
 import { SCORING, isPerfect, markFor, totalScore } from '../core/scoring.ts';
-import { GAME } from './on-a-roll.ts';
+import { ON_A_ROLL } from './games.ts';
 
 export interface SharedResult {
   losses: number[];
@@ -16,19 +16,19 @@ export function cleanName(name: string): string {
   return [...plain].slice(0, MAX_NAME).join('').trim();
 }
 
-/** `format.scoring.losses.name`: two base-36 characters for each decision, and no moves. */
+/** `format.scoring.losses.name`: two base-36 characters for each answer, and no moves. */
 export function encodeResult({ losses, name }: SharedResult): string {
   const digits = losses.map((l) => Math.min(l, MAX_LOSS).toString(36).padStart(2, '0')).join('');
   return `${FORMAT}.${SCORING.version}.${digits}.${encodeURIComponent(cleanName(name))}`;
 }
 
-/** Undefined for anything that isn't exactly a result, including one scored by other rules. */
-export function decodeResult(fragment: string): SharedResult | undefined {
+/** Undefined for anything that isn't a result, including one scored by other rules. Each game checks the losses make sense. */
+export function readResult(fragment: string): SharedResult | undefined {
   if (fragment.length > 300) return undefined;
   const match = /^#?(\d+)\.(\d+)\.([0-9a-z]+)\.(.*)$/s.exec(fragment);
   if (!match || Number(match[1]) !== FORMAT || Number(match[2]) !== SCORING.version) return undefined;
   const digits = match[3]!;
-  if (digits.length !== GAME.decisions * 2) return undefined;
+  if (digits.length % 2) return undefined;
   try {
     return {
       losses: digits.match(/../g)!.map((d) => parseInt(d, 36)),
@@ -39,13 +39,22 @@ export function decodeResult(fragment: string): SharedResult | undefined {
   }
 }
 
+/** A whole round of On a roll. */
+export function decodeResult(fragment: string): SharedResult | undefined {
+  const result = readResult(fragment);
+  return result?.losses.length === ON_A_ROLL.decisions ? result : undefined;
+}
+
+export const resultLink = (page: string, number: number, result: SharedResult): string =>
+  `${page}?c=${number}#${encodeResult(result)}`;
+
 export function shareText(number: number, result: SharedResult, page: string): string {
   const { losses } = result;
   return [
-    `Pipped: ${GAME.name} #${number}`,
+    `Pipped: ${ON_A_ROLL.name} #${number}`,
     `${totalScore(losses)}/100${isPerfect(losses) ? ' I’m on a roll!' : ''}`,
     losses.map((l) => SCORING.marks[markFor(l)].emoji).join(''),
-    `${page}?c=${number}#${encodeResult(result)}`,
+    resultLink(page, number, result),
   ].join('\n');
 }
 

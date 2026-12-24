@@ -2,8 +2,7 @@ import type { Day } from '../core/dates.ts';
 import { decode, flip, type Position } from '../core/position.ts';
 import { findPlay, type Dice, type Step } from '../core/rules.ts';
 import { markFor, pointsFor, type Mark } from '../core/scoring.ts';
-
-export const GAME = { type: 'on-a-roll', name: 'On a roll', schema: 1, decisions: 8 } as const;
+import type { Game } from './games.ts';
 
 export interface Outcome {
   position: string;
@@ -36,11 +35,11 @@ const sorted = ([a, b]: Dice): Dice => (a >= b ? [a, b] : [b, a]);
 const isDice = (d: unknown): d is Dice =>
   Array.isArray(d) && d.length === 2 && d.every((n) => Number.isInteger(n) && n >= 1 && n <= 6);
 
-export function parseChallenge(raw: unknown, number: number): Challenge {
+export function parseChallenge(raw: unknown, number: number, game: Game): Challenge {
   const file = raw as Record<string, any>;
-  check(file && file.schema === GAME.schema, 'This challenge needs a newer version of the app');
-  check(file.type === GAME.type && file.number === number && Array.isArray(file.decisions));
-  check(file.decisions.length === GAME.decisions);
+  check(file && file.schema === game.schema, 'This challenge needs a newer version of the app');
+  check(file.type === game.type && file.number === number && Array.isArray(file.decisions));
+  check(file.decisions.length === game.decisions);
   const decisions = file.decisions.map((d: any): Decision => {
     check(isDice(d.dice) && Array.isArray(d.results) && d.results.length > 0);
     return {

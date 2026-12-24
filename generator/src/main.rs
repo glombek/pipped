@@ -1,6 +1,7 @@
 mod analysis;
 mod build;
 mod format;
+mod puzzle;
 mod validate;
 
 use clap::{Parser, Subcommand};
@@ -15,12 +16,34 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Which {
+    OnARoll,
+    Blot,
+}
+
+impl Which {
+    fn game(self) -> &'static Game {
+        match self {
+            Which::OnARoll => &ON_A_ROLL,
+            Which::Blot => &BLOT,
+        }
+    }
+
+    fn folder(self, dir: Option<PathBuf>) -> PathBuf {
+        dir.unwrap_or_else(|| Path::new("public/challenges").join(self.game().kind))
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Generate the challenges that are missing. Existing files are never touched.
     Generate {
-        #[arg(long, default_value = "public/challenges/on-a-roll")]
-        dir: PathBuf,
+        #[arg(long, value_enum, default_value_t = Which::OnARoll)]
+        game: Which,
+        /// Default: the game's folder in public/challenges
+        #[arg(long)]
+        dir: Option<PathBuf>,
         #[arg(long, default_value = "engine/neural-nets")]
         nets: String,
         /// Generate up to this many days after --today
@@ -37,8 +60,11 @@ enum Command {
     },
     /// Check every file without generating anything
     Validate {
-        #[arg(long, default_value = "public/challenges/on-a-roll")]
-        dir: PathBuf,
+        #[arg(long, value_enum, default_value_t = Which::OnARoll)]
+        game: Which,
+        /// Default: the game's folder in public/challenges
+        #[arg(long)]
+        dir: Option<PathBuf>,
         /// Fail unless challenges reach this many days after --today
         #[arg(long, requires = "today")]
         require_ahead: Option<i64>,
@@ -68,6 +94,7 @@ fn number_on(date: &str) -> Result<i64, String> {
 fn run(command: Command) -> Result<(), String> {
     match command {
         Command::Generate {
+            game,
             dir,
             nets,
             ahead,
@@ -80,14 +107,16 @@ fn run(command: Command) -> Result<(), String> {
                 (_, Some(ahead), Some(today)) => (number_on(&today)? + ahead).max(1) as u32,
                 _ => return Err("give --to, or --ahead with --today".into()),
             };
-            generate(&dir, &nets, last, Duration::from_secs(max_minutes * 60))
+            let limit = Duration::from_secs(max_minutes * 60);
+            generate(game, &game.folder(dir), &nets, last, limit)
         }
         Command::Validate {
+            game,
             dir,
             require_ahead,
             today,
         } => {
-            let last = validate::folder(&dir)?;
+            let last = validate::folder(&game.folder(dir), game.game())?;
             println!("{last} challenges are valid, up to {}", date_of(last));
             if let (Some(ahead), Some(today)) = (require_ahead, today) {
                 let left = i64::from(last) - number_on(&today)?;
@@ -101,7 +130,13 @@ fn run(command: Command) -> Result<(), String> {
     }
 }
 
-fn generate(dir: &Path, nets: &str, last: u32, limit: Duration) -> Result<(), String> {
+fn generate(
+    which: Which,
+    dir: &Path,
+    nets: &str,
+    last: u32,
+    limit: Duration,
+) -> Result<(), String> {
     let missing = || (1..=last).filter(|n| !dir.join(format!("{n}.json")).exists());
     if missing().next().is_none() {
         println!("nothing is missing up to {last}");
@@ -116,11 +151,14 @@ fn generate(dir: &Path, nets: &str, last: u32, limit: Duration) -> Result<(), St
             break;
         }
         let begun = Instant::now();
-        let challenge = build::build(&analyst, number)?;
-        validate::challenge(&challenge, number)?;
+        let challenge = match which {
+            Which::OnARoll => build::build(&analyst, number)?,
+            Which::Blot => puzzle::build(&analyst, number)?,
+        };
+        validate::challenge(&challenge, which.game(), number)?;
         let json = serde_json::to_string(&challenge).map_err(|e| e.to_string())? + "\n";
         write_new(&dir.join(format!("{number}.json")), &json)?;
-        write_index(dir)?;
+        write_index(dir, which.game())?;
         println!(
             "{number}: {:.1}s, {} bytes, {} results",
             begun.elapsed().as_secs_f32(),
@@ -132,18 +170,18 @@ fn generate(dir: &Path, nets: &str, last: u32, limit: Duration) -> Result<(), St
                 .sum::<usize>()
         );
     }
-    write_index(dir)
+    write_index(dir, which.game())
 }
 
 /// Written after every challenge, so a run that is cut short still leaves a consistent folder.
-fn write_index(dir: &Path) -> Result<(), String> {
+fn write_index(dir: &Path, game: &Game) -> Result<(), String> {
     let reached = (1..)
         .take_while(|n| dir.join(format!("{n}.json")).exists())
         .last()
         .unwrap_or(0);
     let index = Index {
         schema: SCHEMA,
-        kind: TYPE.into(),
+        kind: game.kind.into(),
         launch: LAUNCH.into(),
         last: reached,
     };

@@ -1,16 +1,19 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { parseChallenge, type Decision } from '../src/challenges/on-a-roll.ts';
+import { BLOT, ON_A_ROLL } from '../src/challenges/games.ts';
+import { parseChallenge, type Decision } from '../src/challenges/challenge.ts';
 import { decode } from '../src/core/position.ts';
 import { findPlay } from '../src/core/rules.ts';
 
 export const LAUNCH_NOON = '2026-12-24T12:00:00';
 
 export const challenge = (n: number) =>
-  parseChallenge(JSON.parse(readFileSync(`public/challenges/on-a-roll/${n}.json`, 'utf8')), n);
+  parseChallenge(JSON.parse(readFileSync(`public/challenges/on-a-roll/${n}.json`, 'utf8')), n, ON_A_ROLL);
+export const puzzle = (n: number) =>
+  parseChallenge(JSON.parse(readFileSync(`public/challenges/${BLOT.type}/${n}.json`, 'utf8')), n, BLOT).decisions[0]!;
 
-/** Plays one decision by tapping the board, a step at a time. */
-export async function playMove(page: Page, decision: Decision, position: string): Promise<void> {
+/** Moves the checkers by tapping the board, a step at a time. */
+export async function enterMove(page: Page, decision: Decision, position: string): Promise<void> {
   for (const { from, to } of findPlay(decision.position, decision.dice, decode(position))!) {
     const source = page.locator(`[data-place="${from}"]`);
     const target = page.locator(`[data-place="${to === 0 ? 'off' : to}"]`);
@@ -18,6 +21,10 @@ export async function playMove(page: Page, decision: Decision, position: string)
     if (!/Selected$/.test((await source.getAttribute('aria-label')) ?? '')) await source.click();
     await target.click();
   }
+}
+
+export async function playMove(page: Page, decision: Decision, position: string): Promise<void> {
+  await enterMove(page, decision, position);
   await page.getByRole('button', { name: 'Confirm move' }).click();
 }
 

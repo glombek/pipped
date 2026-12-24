@@ -27,6 +27,8 @@ cd generator && cargo build --release && cd ..
 npm run test:engine  # compares the app's rules with wildbg's over 100,000 positions
 ```
 
+**Blot** (`/blot`) is a trial of a second game: one position and three tries. Its ten puzzles are in `public/challenges/blot-trial`, all open at once, and nothing links to it yet. Add `--game blot` to either command to work on them.
+
 Upcoming answers can be read in this repository. That's accepted. **Never change a challenge once its day is near**: CI refuses it.
 
 ## Workflows

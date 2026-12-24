@@ -3,11 +3,26 @@ use engine::position::Position;
 use serde::{Deserialize, Serialize};
 
 pub const SCHEMA: u32 = 1;
-pub const TYPE: &str = "on-a-roll";
+/// A game's challenges live in `public/challenges/<kind>`.
+#[derive(Debug, PartialEq)]
+pub struct Game {
+    pub kind: &'static str,
+    pub decisions: usize,
+}
+pub const ON_A_ROLL: Game = Game {
+    kind: "on-a-roll",
+    decisions: 8,
+};
+/// Ten puzzles to try out, all open at once, so the app ignores their dates. The daily
+/// version should be called `blot` and start again from 1.
+pub const BLOT: Game = Game {
+    kind: "blot-trial",
+    decisions: 1,
+};
+
 /// Bump whenever the same number would produce a different challenge.
 pub const GENERATOR: u32 = 1;
 pub const ENGINE: &str = "wildbg d000b0e, nets 8c42b06";
-pub const DECISIONS: usize = 8;
 /// Challenge 1 belongs to this local date. Changing it renumbers every published challenge.
 pub const LAUNCH: &str = "2026-12-24";
 

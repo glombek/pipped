@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { grade, parseChallenge } from '../../src/challenges/on-a-roll.ts';
+import { grade, parseChallenge } from '../../src/challenges/challenge.ts';
+import { ON_A_ROLL } from '../../src/challenges/games.ts';
 import { cleanName, decodeResult, encodeResult, linkedNumber, shareText } from '../../src/challenges/share.ts';
 import { Store, isFinished } from '../../src/challenges/store.ts';
 import { dayOf, localDay, numberOn } from '../../src/core/dates.ts';
@@ -95,7 +96,7 @@ describe('saving', () => {
     store.save({ ...store.start(n, day), choices: Array(8).fill('x'), losses: Array(8).fill(0), rolls: Array(8).fill([1, 2]) });
 
   test('a streak needs each day played on its own day', () => {
-    const store = new Store(memory());
+    const store = new Store(memory(), ON_A_ROLL);
     expect(store.streak(5, LAUNCH)).toBe(0);
     for (const n of [2, 3, 4]) finish(store, n, dayOf(n, LAUNCH));
     expect(store.streak(4, LAUNCH)).toBe(3);
@@ -106,7 +107,7 @@ describe('saving', () => {
   });
   test('damaged or missing data is ignored', () => {
     const storage = memory();
-    const store = new Store(storage);
+    const store = new Store(storage, ON_A_ROLL);
     for (const bad of ['{', 'null', '[]', '{"schema":1}', '{"schema":2,"type":"on-a-roll","number":1}']) {
       storage.setItem('pipped:on-a-roll:1', bad);
       expect(store.load(1)).toBeUndefined();
@@ -116,7 +117,7 @@ describe('saving', () => {
   });
   test('works when the browser refuses storage', () => {
     const refuse = () => { throw new Error('denied'); };
-    const store = new Store({ getItem: refuse, setItem: refuse, key: refuse, length: 0 });
+    const store = new Store({ getItem: refuse, setItem: refuse, key: refuse, length: 0 }, ON_A_ROLL);
     store.name = 'Joe';
     expect(store.name).toBe('Joe');
   });
@@ -128,7 +129,7 @@ describe('challenge files', () => {
   const numbers = readdirSync(folder).filter((f) => /^\d+\.json$/.test(f)).map((f) => parseInt(f, 10));
 
   test.each(numbers)('#%i replays with the app’s own rules', (n) => {
-    const challenge = parseChallenge(read(n), n);
+    const challenge = parseChallenge(read(n), n, ON_A_ROLL);
     expect(challenge.date).toBe(dayOf(n, LAUNCH));
     for (const [i, decision] of challenge.decisions.entries()) {
       const legal = [...new Turn(decision.position, decision.dice).results().keys()].sort();
@@ -146,13 +147,13 @@ describe('challenge files', () => {
     const broken = (change: (c: any) => void) => () => {
       const c = read(n);
       change(c);
-      parseChallenge(c, n);
+      parseChallenge(c, n, ON_A_ROLL);
     };
     expect(broken((c) => (c.schema = 2))).toThrow('newer version');
     expect(broken((c) => (c.type = 'blot'))).toThrow();
     expect(broken((c) => c.decisions.pop())).toThrow();
     expect(broken((c) => (c.decisions[0].dice = [0, 7]))).toThrow();
     expect(broken((c) => (c.decisions[3].position = c.decisions[6].position))).toThrow();
-    expect(() => parseChallenge('<html>', n)).toThrow();
+    expect(() => parseChallenge('<html>', n, ON_A_ROLL)).toThrow();
   });
 });

@@ -110,8 +110,9 @@ export class Board {
     this.#fit();
   }
 
-  dice(dice?: Dice, left: readonly number[] = dice ?? [], side: Side = 1): void {
-    this.#rolled = dice && { dice, left, side };
+  dice(dice?: Dice, left?: readonly number[], side: Side = 1): void {
+    // All of them, unless told which are left. A double is played four times.
+    this.#rolled = dice && { dice, left: left ?? (dice[0] === dice[1] ? [...dice, ...dice] : dice), side };
     this.#drawDice();
   }
 

@@ -1,5 +1,5 @@
 //! Builds one challenge: eight connected decisions that follow the best move.
-use crate::analysis::{Analyst, Move, mix};
+use crate::analysis::{Analyst, Move, Score, mix};
 use crate::format::*;
 use engine::dice::Dice;
 use engine::position::{GamePhase, GameState, OngoingPhase, Position, STARTING};
@@ -18,7 +18,7 @@ const TIME_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 type Roll = [u8; 2];
 
-fn roll(rng: &mut fastrand::Rng) -> Roll {
+pub fn roll(rng: &mut fastrand::Rng) -> Roll {
     [rng.u8(1..=6), rng.u8(1..=6)]
 }
 
@@ -27,7 +27,7 @@ pub fn dice([a, b]: Roll) -> Dice {
 }
 
 pub fn build(analyst: &Analyst, number: u32) -> Result<Challenge, String> {
-    let kind = TYPE.bytes().fold(0u64, |h, b| mix(h, b.into()));
+    let kind = ON_A_ROLL.kind.bytes().fold(0u64, |h, b| mix(h, b.into()));
     let seed = mix(mix(kind, number.into()), GENERATOR.into());
     let started = Instant::now();
     for attempt in 0.. {
@@ -41,7 +41,7 @@ pub fn build(analyst: &Analyst, number: u32) -> Result<Challenge, String> {
         if let Some(decisions) = sequence(analyst, start, &mut rng) {
             return Ok(Challenge {
                 schema: SCHEMA,
-                kind: TYPE.into(),
+                kind: ON_A_ROLL.kind.into(),
                 number,
                 date: date_of(number),
                 engine: ENGINE.into(),
@@ -54,7 +54,7 @@ pub fn build(analyst: &Analyst, number: u32) -> Result<Challenge, String> {
 }
 
 /// Plays a slightly varied engine game to a balanced middle-game position.
-fn sample_start(analyst: &Analyst, rng: &mut fastrand::Rng) -> Option<Position> {
+pub fn sample_start(analyst: &Analyst, rng: &mut fastrand::Rng) -> Option<Position> {
     let mut position = STARTING;
     let turns = 2 * rng.usize(2..=9);
     for _ in 0..turns {
@@ -84,10 +84,10 @@ fn sequence(
     mut position: Position,
     rng: &mut fastrand::Rng,
 ) -> Option<Vec<Decision>> {
-    let mut decisions: Vec<Decision> = Vec::with_capacity(DECISIONS);
+    let mut decisions: Vec<Decision> = Vec::with_capacity(ON_A_ROLL.decisions);
     let (mut easy, mut race) = (0, 0);
-    while decisions.len() < DECISIONS {
-        let last = decisions.len() == DECISIONS - 1;
+    while decisions.len() < ON_A_ROLL.decisions {
+        let last = decisions.len() == ON_A_ROLL.decisions - 1;
         let racing = is_race(&position);
         if racing && race == MAX_RACE {
             return None;
@@ -110,22 +110,7 @@ fn sequence(
             if is_easy && easy == MAX_EASY {
                 continue;
             }
-            let mut decision = Decision {
-                position: encode(&position),
-                dice: rolled,
-                results: moves
-                    .iter()
-                    .map(|m| {
-                        let milli = |x: f64| (x * 1000.0).round() as i32;
-                        (
-                            encode(&m.position),
-                            milli(m.score.equity),
-                            milli(m.score.win),
-                        )
-                    })
-                    .collect(),
-                reply: None,
-            };
+            let mut decision = decision(&position, rolled, &moves);
             if last {
                 found = Some((decision, is_easy, position));
                 break;
@@ -155,7 +140,21 @@ fn sequence(
     Some(decisions)
 }
 
-fn loss(moves: &[Move], m: &Move) -> f64 {
+pub fn decision(position: &Position, dice: Roll, moves: &[Move]) -> Decision {
+    let milli = |x: f64| (x * 1000.0).round() as i32;
+    let result = |m: &Move| {
+        let Score { equity, win } = m.score;
+        (encode(&m.position), milli(equity), milli(win))
+    };
+    Decision {
+        position: encode(position),
+        dice,
+        results: moves.iter().map(result).collect(),
+        reply: None,
+    }
+}
+
+pub fn loss(moves: &[Move], m: &Move) -> f64 {
     moves[0].score.equity - m.score.equity
 }
 

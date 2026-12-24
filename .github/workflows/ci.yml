@@ -55,6 +55,8 @@ jobs:
       - run: cargo build --release --locked
         working-directory: generator
       - name: Every challenge file is valid
-        run: ./generator/target/release/pipped-generator validate
+        run: |
+          ./generator/target/release/pipped-generator validate
+          ./generator/target/release/pipped-generator validate --game blot
       - name: The app's rules match wildbg's
         run: npm run test:engine -- 100000 "$GITHUB_RUN_NUMBER"

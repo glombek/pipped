@@ -59,6 +59,8 @@ function art(checkers: string): SVGSVGElement {
 }
 
 export const startArt = () => art(checker(-1, 76, 195, 296) + checker(1, 76, 195, 140));
+/** One checker, all alone. */
+export const blotArt = () => art(checker(1, 96, 195, 280));
 /** A white checker a nose ahead of a red one: pipped. */
 export const pippedArt = () => art(checker(-1, 78, 130, 272) + checker(1, 78, 235, 164));
 export const perfectArt = () => art(Array.from({ length: 8 }, (_, i) => checker(1, 54, 70 + i * 35, 336 - i * 35)).join(''));

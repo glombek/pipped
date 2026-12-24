@@ -5,14 +5,17 @@ use engine::position::{GameState, Position};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-pub fn challenge(c: &Challenge, number: u32) -> Result<(), String> {
+pub fn challenge(c: &Challenge, game: &Game, number: u32) -> Result<(), String> {
     let ensure = |ok: bool, message: &str| ok.then_some(()).ok_or_else(|| message.to_string());
     ensure(c.schema == SCHEMA, "unknown schema")?;
-    ensure(c.kind == TYPE, "wrong type")?;
+    ensure(c.kind == game.kind, "wrong type")?;
     ensure(c.number == number, "number doesn't match the file name")?;
     ensure(c.date == date_of(number), "date doesn't match the number")?;
     ensure(!c.engine.is_empty() && c.generator > 0, "missing versions")?;
-    ensure(c.decisions.len() == DECISIONS, "wrong number of decisions")?;
+    ensure(
+        c.decisions.len() == game.decisions,
+        "wrong number of decisions",
+    )?;
     for (i, d) in c.decisions.iter().enumerate() {
         decision(d, c.decisions.get(i + 1)).map_err(|e| format!("decision {}: {e}", i + 1))?;
     }
@@ -75,9 +78,9 @@ pub fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
 }
 
 /// The index and every file, with no gaps and nothing extra. Returns the last number.
-pub fn folder(dir: &Path) -> Result<u32, String> {
+pub fn folder(dir: &Path, game: &Game) -> Result<u32, String> {
     let index: Index = read(&dir.join("index.json"))?;
-    if index.schema != SCHEMA || index.kind != TYPE || index.launch != LAUNCH {
+    if index.schema != SCHEMA || index.kind != game.kind || index.launch != LAUNCH {
         return Err("index.json doesn't match this generator".into());
     }
     let mut names: BTreeSet<String> = std::fs::read_dir(dir)
@@ -88,7 +91,7 @@ pub fn folder(dir: &Path) -> Result<u32, String> {
     names.remove("index.json");
     for number in 1..=index.last {
         let name = format!("{number}.json");
-        challenge(&read(&dir.join(&name))?, number).map_err(|e| format!("{name}: {e}"))?;
+        challenge(&read(&dir.join(&name))?, game, number).map_err(|e| format!("{name}: {e}"))?;
         names.remove(&name);
     }
     if let Some(extra) = names.first() {
@@ -107,7 +110,7 @@ mod tests {
 
     #[test]
     fn accepts_a_real_challenge() {
-        assert_eq!(challenge(&sample(), 1), Ok(()));
+        assert_eq!(challenge(&sample(), &ON_A_ROLL, 1), Ok(()));
     }
 
     #[test]
@@ -115,7 +118,7 @@ mod tests {
         let broken = |change: fn(&mut Challenge)| {
             let mut c = sample();
             change(&mut c);
-            challenge(&c, 1).unwrap_err()
+            challenge(&c, &ON_A_ROLL, 1).unwrap_err()
         };
         assert!(broken(|c| c.date = "2026-12-25".into()).contains("date"));
         assert!(broken(|c| drop(c.decisions.pop())).contains("decisions"));

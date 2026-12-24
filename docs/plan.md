@@ -112,7 +112,16 @@ Likely later ideas include continuing from the player's own move, single-positio
 - Number challenges separately for each type. The path in a share link says which type it is.
 - Keep the board, rules and sharing code independent of the challenge flow. Each type supplies its own flow, scoring and result summary.
 
-Build only `on-a-roll` now. Don't build a plugin system or empty screens for the others.
+Don't build a plugin system or empty screens for games that don't exist.
+
+### Blot (trial)
+
+One position and three tries to find the best move. It's at `/blot`, with ten puzzles open at once and nothing linking to it, so the owner can decide whether it's worth making daily.
+
+- **Flow:** a wrong try shows its mark but not the answer, then the board goes back. Playing the same move again doesn't cost a try. The round ends with the best move or the third miss, then shows every try, its winning chance, and the best move.
+- **Result:** "Got it in 2" or "Blotted it!", with the marks of the tries. Fewer tries wins. There's no score out of 100.
+- **Puzzles** (`generator/src/puzzle.rs`): the best move leads by at least 0.05 points, shallow and deep analysis agree on it, and there are 10 to 30 legal moves. A simple rule that likes hitting and making points, and dislikes loose blots, must pick a move that costs at least 0.08. Puzzles take turns between not hitting when you could, hitting when something else looks better, and leaving more blots in danger. These numbers are first guesses, to tune in testing.
+- **If it becomes daily:** use the type `blot`, start again from 1 with its own launch date, and add it to the weekly generation, the published-file check and the 14-day check. It also needs a home page that lists both games.
 
 ### Scoring **[default, tune in playtesting]**
 
@@ -230,7 +239,7 @@ Choose the daily from the player's **local date**, counted in calendar days from
 /src/core   rules, position, turn handling, scoring, dates (no DOM)
 /src/worker engine worker with a typed message API (phase 2)
 /src/ui     board, drawings, screens
-/src/challenges  loading, results, share encoding, on-a-roll format
+/src/challenges  loading, results, share encoding, each game's format
 /public     icons, preview images, challenge files
 /tests      unit tests, and browser tests of the built site
 ```

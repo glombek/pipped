@@ -1,17 +1,17 @@
 import { dayOf, type Day } from '../core/dates.ts';
 import type { Dice } from '../core/rules.ts';
 import { SCORING } from '../core/scoring.ts';
-import { GAME } from './on-a-roll.ts';
+import { ON_A_ROLL, type Game } from './games.ts';
 
-/** One challenge, saved after every decision, so a closed app resumes. */
+/** One challenge, saved after every answer, so a closed app resumes. */
 export interface Saved {
   schema: 1;
-  type: typeof GAME.type;
+  type: string;
   number: number;
   scoring: number;
   /** The local date when it was started. Finishing after midnight still counts for that day. */
   startedOn: Day;
-  /** The finished position chosen for each decision so far. */
+  /** The finished position chosen for each answer so far. */
   choices: string[];
   losses: number[];
   rolls: Dice[];
@@ -19,15 +19,14 @@ export interface Saved {
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'key' | 'length'>;
 
-const PREFIX = `pipped:${GAME.type}:`;
 const NAME = 'pipped:name';
 
-function readable(raw: string | null, number: number): Saved | undefined {
+function readable(raw: string | null, number: number, game: Game): Saved | undefined {
   try {
     const s = JSON.parse(raw ?? 'null') as Saved | null;
     const ok =
       s?.schema === 1 &&
-      s.type === GAME.type &&
+      s.type === game.type &&
       s.number === number &&
       typeof s.startedOn === 'string' &&
       Array.isArray(s.choices) &&
@@ -36,7 +35,7 @@ function readable(raw: string | null, number: number): Saved | undefined {
       s.choices.length === s.losses.length &&
       s.rolls.length === s.losses.length &&
       s.rolls.every((r) => Array.isArray(r) && r.length === 2 && r.every((d) => Number.isInteger(d) && d >= 1 && d <= 6)) &&
-      s.losses.length <= GAME.decisions &&
+      s.losses.length <= game.answers &&
       s.losses.every((l) => Number.isInteger(l) && l >= 0);
     return ok ? s : undefined;
   } catch {
@@ -48,8 +47,10 @@ function readable(raw: string | null, number: number): Saved | undefined {
 export class Store {
   #memory = new Map<string, string>();
   #storage: Storage | undefined;
+  #game: Game;
 
-  constructor(storage?: Storage) {
+  constructor(storage: Storage | undefined, game: Game) {
+    this.#game = game;
     this.#storage = storage;
   }
 
@@ -70,16 +71,18 @@ export class Store {
     }
   }
 
+  #key = (number: number): string => `pipped:${this.#game.type}:${number}`;
+
   load(number: number): Saved | undefined {
-    return readable(this.#get(PREFIX + number), number);
+    return readable(this.#get(this.#key(number)), number, this.#game);
   }
 
   save(saved: Saved): void {
-    this.#set(PREFIX + saved.number, JSON.stringify(saved));
+    this.#set(this.#key(saved.number), JSON.stringify(saved));
   }
 
   start(number: number, today: Day): Saved {
-    return { schema: 1, type: GAME.type, number, scoring: SCORING.version, startedOn: today, choices: [], losses: [], rolls: [] };
+    return { schema: 1, type: this.#game.type, number, scoring: SCORING.version, startedOn: today, choices: [], losses: [], rolls: [] };
   }
 
   get name(): string {
@@ -90,7 +93,7 @@ export class Store {
     this.#set(NAME, name);
   }
 
-  /** Days in a row, each finished and started on its own day. Today not played yet doesn't break it. */
+  /** Days of On a roll in a row, each finished and started on its own day. Today not played yet doesn't break it. */
   streak(today: number, launch: Day): number {
     const counts = (n: number) => {
       const s = this.load(n);
@@ -106,4 +109,5 @@ export class Store {
   }
 }
 
-export const isFinished = (saved: Saved): boolean => saved.losses.length === GAME.decisions;
+/** A whole round of On a roll. */
+export const isFinished = (saved: Saved): boolean => saved.losses.length === ON_A_ROLL.decisions;
