@@ -1,10 +1,10 @@
 import { h } from './dom.ts';
 import type { Shell } from './shell.ts';
-import { noTapZoom } from './zoom.ts';
+import { steadyTaps } from './zoom.ts';
 
 /** Starts a game on its page, and offers new versions of the app when they arrive. */
 export function boot(Game: new (root: HTMLElement, base: string) => Shell): void {
-  noTapZoom();
+  steadyTaps();
   const root = document.querySelector<HTMLElement>('#app')!;
   const base = root.dataset.base!;
   const app = new Game(root, base);

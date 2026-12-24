@@ -302,7 +302,7 @@ test('quick taps in one place are held back from zooming, but still count', asyn
   await expect(place).toHaveAccessibleName(/Selected$/);
   await tap();
   await expect(place).toHaveAccessibleName(/Select$/);
-  expect(await page.evaluate(() => (window as any).held)).toEqual([false, true]);
+  expect(await page.evaluate(() => (window as any).held)).toEqual([true, true]);
   await page.close();
 });
 
@@ -399,5 +399,36 @@ test('says so while the computer player is loading', async ({ browser }) => {
   await expect(page.getByText('Getting the computer player ready.')).toBeVisible();
   send();
   await expect(page.getByRole('heading', { name: /turn$/ })).toBeVisible();
+  await page.close();
+});
+
+test('a lit Confirm always takes the press, once, even if the finger slips', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  await page.clock.install({ time: new Date(LAUNCH_NOON) });
+  await turnAt(page, START, [6, 4]);
+  const cdp = await page.context().newCDPSession(page);
+  const confirm = button(page, 'Confirm move');
+  const touch = async (slip: number) => {
+    const box = (await confirm.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    if (slip) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + slip, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await page.evaluate(() => {
+    (window as any).presses = 0;
+    document.addEventListener('click', (e) => (e.target as Element).closest('button')?.textContent === 'Confirm move' && (window as any).presses++);
+  });
+  await page.locator('[data-place="24"]').tap();
+  await page.locator('[data-place="14"]').tap();
+  await expect(confirm).toBeEnabled();
+  // Sliding right off the button still changes your mind.
+  await touch(150);
+  await page.waitForTimeout(400);
+  await expect(confirm).toBeEnabled();
+  await touch(20);
+  await expect.poll(async () => (await saved(page, FREE)).ends.length).toBeGreaterThan(2);
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => (window as any).presses)).toBe(1);
   await page.close();
 });
