@@ -1,5 +1,5 @@
 const SOON = 350;
-const NEAR = 40;
+const NEAR = 25;
 
 /**
  * Stops tapping twice from zooming, which gets in the way of quick moves. Pinching still zooms. Styles
@@ -11,22 +11,26 @@ export function noTapZoom(): void {
   document.addEventListener('dblclick', stop, active);
 
   let fingers = 0;
-  document.addEventListener('touchstart', (event) => (fingers = Math.max(fingers, event.touches.length)), { passive: true });
+  let start = { x: 0, y: 0 };
+  document.addEventListener('touchstart', (event) => {
+    fingers = Math.max(event.touches.length, event.touches.length > 1 ? fingers : 0);
+    const { clientX: x, clientY: y } = event.changedTouches[0]!;
+    start = { x, y };
+  }, { passive: true });
   let last = { time: -Infinity, x: 0, y: 0 };
   document.addEventListener('touchend', (event) => {
-    if (fingers > 1) {
-      // A pinch, not a tap.
-      if (event.touches.length === 0) fingers = 0;
+    const { clientX: x, clientY: y } = event.changedTouches[0]!;
+    // Pinches and drags aren't taps, so they're left alone.
+    if (fingers > 1 || Math.hypot(x - start.x, y - start.y) > NEAR) {
       last.time = -Infinity;
       return;
     }
-    fingers = 0;
-    const { clientX: x, clientY: y } = event.changedTouches[0]!;
     const twice = event.timeStamp - last.time < SOON && Math.hypot(x - last.x, y - last.y) < NEAR;
     last = { time: event.timeStamp, x, y };
-    const target = event.target as Element;
+    // Not where it began: the screen may have changed under the finger, and that button is gone.
+    const target = document.elementFromPoint(x, y);
     // Typing boxes need the real tap.
-    if (!twice || !event.cancelable || target.closest('textarea, input:not([type="checkbox"])')) return;
+    if (!twice || !event.cancelable || !target || target.closest('textarea, input:not([type="checkbox"])')) return;
     // This stops the zoom, but the tap with it, so pass that on.
     stop(event);
     target.closest<HTMLElement>('button, a, summary, input')?.click();

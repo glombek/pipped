@@ -177,7 +177,9 @@ export class Board {
     if (hadFocus && next !== undefined) this.#buttons.get(next)?.focus({ preventScroll: true });
   }
 
+  /** Setting a new position part way through ends it there. */
   async play(steps: readonly Step[], side: Side = 1): Promise<void> {
+    const pieces = this.#all;
     const seen = (at: number) => (side === 1 ? at : 25 - at);
     for (const step of steps) {
       const from = seen(step.from);
@@ -187,6 +189,7 @@ export class Board {
       this.#layout();
       this.#describe();
       await wait(MOVE_MS + 60);
+      if (pieces !== this.#all) return;
     }
   }
 

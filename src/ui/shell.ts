@@ -30,6 +30,21 @@ export abstract class Shell {
     this.onScreen();
     return ++this.screen;
   }
+
+  /** Waits, saying so if it takes long enough to look like nothing happened. False if the player has moved on. */
+  protected async patiently(work: Promise<void>, words: string): Promise<boolean> {
+    let at = this.screen;
+    this.busy = true;
+    const slow = setTimeout(() => {
+      if (at === this.screen) at = this.show('message', brand(), h('h1', {}, 'One moment'), h('p', { role: 'status' }, words));
+    }, 250);
+    try {
+      await work;
+    } finally {
+      clearTimeout(slow);
+    }
+    return at === this.screen;
+  }
 }
 
 export const percent = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;

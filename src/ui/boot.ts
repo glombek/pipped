@@ -29,6 +29,8 @@ async function keepUpdated(app: Shell, base: string): Promise<void> {
     const update = () => {
       navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
       registration.waiting?.postMessage('update');
+      // Another tab may have switched already, or the browser may not say when it has.
+      setTimeout(() => location.reload(), registration.waiting ? 2000 : 0);
     };
     bar = h('div', { class: 'update', role: 'status' }, 'A new version is ready', h('button', { type: 'button', onclick: update }, 'Update'));
     document.body.append(bar);

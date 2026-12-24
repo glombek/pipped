@@ -92,11 +92,8 @@ export class FreePlay extends Shell {
   }
 
   async #play(match: Match): Promise<void> {
-    const start = this.screen;
-    this.busy = true;
     try {
-      await this.#brain.ready();
-      if (start !== this.screen) return;
+      if (!(await this.patiently(this.#brain.ready(), 'Getting the computer player ready.'))) return;
       const save = () => {
         this.#store.write(`${KEY}:current`, JSON.stringify(match));
         const end = match.ends.length === match.rolls.length && outcome(position(match));

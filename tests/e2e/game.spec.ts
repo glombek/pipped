@@ -344,3 +344,60 @@ test('two fingers can still pinch', async ({ browser }) => {
   expect(held).not.toContain(true);
   await page.close();
 });
+
+test('presses count while checkers are still sliding', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await turnAt(page, START, [6, 4]);
+  await expect(page.locator('[data-place="24"]')).toBeEnabled();
+  // Straight after one another in the page itself, so nothing waits for the slide.
+  const press = (...what: (string | number)[]) =>
+    page.evaluate((all) => {
+      for (const one of all) {
+        const el = typeof one === 'number' ? document.querySelector<HTMLElement>(`[data-place="${one}"]`) : [...document.querySelectorAll('button')].find((b) => b.textContent === one);
+        el!.click();
+      }
+    }, what);
+  await press(24, 14, 'Undo', 'Undo');
+  await expect(page.getByText('You rolled 6-4.')).toBeVisible();
+  await press(24, 18, 13, 9);
+  await expect(page.getByText(/^24\/18, 13\/9\. Confirm/)).toBeVisible();
+  await press('Undo', 'Undo', 24, 14, 'Confirm move');
+  await expect.poll(async () => (await saved(page, FREE)).ends[2]).toBe('.B....e.c...Ee...C.E....b.'.replace('e...C.E....b', 'ea..C.E....a'));
+});
+
+test('on an iPhone, a finger that slips a little still counts', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+  });
+  await turnAt(page, START, [6, 4]);
+  // Safari's switches take a small slide as a drag, and then never say they changed.
+  await page.evaluate(() => document.querySelectorAll('.tick').forEach((el) => el.addEventListener('click', (e) => e.preventDefault())));
+  const place = page.locator('[data-place="24"]');
+  const box = (await place.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + 60];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 6, y + 6);
+  await page.mouse.up();
+  await expect(place).toHaveAccessibleName(/Selected$/);
+  await page.waitForTimeout(200);
+  await expect(place).toHaveAccessibleName(/Selected$/);
+});
+
+test('says so while the computer player is loading', async ({ browser }) => {
+  // Without the service worker, so the slow download is the one that counts.
+  const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  let send!: () => void;
+  const held = new Promise<void>((done) => (send = done));
+  await page.route('**/engine/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('free-play');
+  await button(page, 'Play').click();
+  await expect(page.getByText('Getting the computer player ready.')).toBeVisible();
+  send();
+  await expect(page.getByRole('heading', { name: /turn$/ })).toBeVisible();
+  await page.close();
+});

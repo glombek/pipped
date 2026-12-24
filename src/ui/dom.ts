@@ -36,12 +36,22 @@ export function buzzing(el: HTMLElement, tapped: () => void): HTMLInputElement |
   // The button underneath is still what the keyboard and screen readers use.
   el.addEventListener('click', tapped);
   const toggle = h('input', { type: 'checkbox', switch: true, class: 'tick', tabindex: -1, 'aria-hidden': 'true' });
+  let from: { x: number; y: number } | undefined;
+  let done = true;
+  const once = () => {
+    if (done) return;
+    done = true;
+    tapped();
+  };
+  toggle.addEventListener('pointerdown', ({ clientX: x, clientY: y }) => {
+    from = { x, y };
+    done = false;
+  });
   // Lets the switch finish, tick included, before anything about it changes.
-  let last = -Infinity;
-  toggle.addEventListener('change', ({ timeStamp }) => {
-    // In case a quick second tap arrives both as itself and passed on by zoom.ts.
-    if (timeStamp - last > 60) setTimeout(tapped);
-    last = timeStamp;
+  toggle.addEventListener('change', () => setTimeout(once));
+  // Safari takes a finger that slips a little as a drag, and then the switch never changes.
+  toggle.addEventListener('pointerup', ({ clientX: x, clientY: y }) => {
+    if (from && Math.hypot(x - from.x, y - from.y) < 20) setTimeout(once, 80);
   });
   return toggle;
 }

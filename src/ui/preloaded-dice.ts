@@ -83,11 +83,8 @@ export class PreloadedDice extends Daily {
   }
 
   async #play(number: number): Promise<void> {
-    const start = this.screen;
-    this.busy = true;
     try {
-      await this.#brain.ready();
-      if (start !== this.screen) return;
+      if (!(await this.patiently(this.#brain.ready(), 'Getting the computer player ready.'))) return;
       void navigator.storage?.persist?.().catch(() => undefined);
       const match = this.#load(number) ?? begin(levelFor(number), localDay());
       const save = () => this.#store.write(matchKey(number), JSON.stringify(match));

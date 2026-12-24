@@ -15,7 +15,7 @@ export class Mover {
   readonly say = h('p', { class: 'say', 'aria-live': 'polite' });
   readonly controls: HTMLElement[];
   #status = h('div');
-  #undo = h('button', { type: 'button', class: 'second', onclick: () => void this.#takeBack() }, undoIcon(), 'Undo');
+  #undo = h('button', { type: 'button', class: 'second', onclick: () => this.#takeBack() }, undoIcon(), 'Undo');
   #confirm = h('button', { type: 'button', class: 'main', onclick: () => this.#finish() }, 'Confirm move');
   #confirmed: (position: string) => void;
   #dice!: Dice;
@@ -24,7 +24,12 @@ export class Mover {
   #turn!: Turn;
   #selected: number | undefined;
   #tapped: (place: Place) => void = () => undefined;
-  #still = true;
+  /** False while the dice roll, and between questions. */
+  #open = true;
+  /** Counts slides, so only the latest one shows its choices when it ends. */
+  #slides = 0;
+  #tray = false;
+  #sliding = false;
   /** Changes with every question, so an animation from an earlier one can't bring its choices back. */
   #asked = 0;
 
@@ -42,25 +47,37 @@ export class Mover {
     this.#refuse = refuse;
     this.#turn = new Turn(position, dice);
     this.#selected = undefined;
-    this.#still = true;
+    this.#sliding = false;
+    this.#tray = tray;
     this.board.set(position, tray);
+    this.#open = !roll;
     if (!roll) return this.#refresh();
     // Already there for screen readers and to hold its space, but out of sight until the dice land.
     this.say.textContent = opening;
     this.say.classList.add('waiting');
     this.#undo.disabled = this.#confirm.disabled = true;
     this.#status.replaceChildren(pips(position));
-    void this.#animate(() => this.board.roll(dice)).then(() => this.say.classList.remove('waiting'));
+    const asked = this.#asked;
+    this.board.choose({ actions: new Map() });
+    void this.board.roll(dice).then(() => {
+      if (asked !== this.#asked) return;
+      this.say.classList.remove('waiting');
+      this.#open = true;
+      this.#refresh();
+    });
   }
 
   /** Takes no more taps until the next question. */
   stop(position?: Position): void {
     this.#asked++;
-    this.#still = false;
+    this.#open = false;
+    this.#settle();
+    this.say.classList.remove('waiting');
     this.#undo.disabled = this.#confirm.disabled = true;
     if (position) this.#status.replaceChildren(pips(position));
   }
 
+  /** While a checker slides, everything can be pressed but nothing is marked, as it isn't there yet. */
   #refresh(): void {
     const turn = this.#turn;
     const options = turn.options();
@@ -74,7 +91,7 @@ export class Mover {
     const actions: Choices['actions'] = new Map(starts.map((s) => [s, s === selected ? 'Selected' : 'Select']));
     const targets = new Map([...destinations].map(([to, path]): [Place, number] => [to === OFF ? 'off' : to, path.length]));
     for (const [t, dice] of targets) actions.set(t, dice === 1 ? 'Move here' : `Move here, using ${dice} dice`);
-    this.board.choose({ actions, selected, targets, movable: turn.complete ? undefined : starts });
+    this.board.choose(this.#sliding ? { actions } : { actions, selected, targets, movable: turn.complete ? undefined : starts });
     this.board.dice(this.#dice, turn.remaining);
 
     const done = turn.complete;
@@ -92,25 +109,37 @@ export class Mover {
     this.#status.replaceChildren(pips(turn.position));
 
     this.#tapped = (place) => {
-      if (!this.#still) return;
+      if (!this.#open) return;
       const path = destinations.get(place === 'off' ? OFF : place);
-      if (path && targets.has(place)) return void this.#animate(() => this.#move(path));
+      if (path && targets.has(place)) return void this.#slide(() => this.#move(path));
       if (typeof place === 'number' && starts.includes(place)) {
+        this.#settle();
         this.#selected = place === selected ? undefined : place;
         this.#refresh();
       }
     };
   }
 
-  async #animate(change: () => Promise<void>): Promise<void> {
+  /** Makes a move or takes one back. Whatever is pressed next counts at once, wherever the checkers have got to. */
+  async #slide(change: () => Promise<void>): Promise<void> {
+    this.#settle();
     const asked = this.#asked;
-    this.#still = false;
+    const slide = ++this.#slides;
     this.#selected = undefined;
-    this.board.choose({ actions: new Map() });
-    await change();
-    if (asked !== this.#asked) return;
-    this.#still = true;
+    this.#sliding = true;
+    const moved = change();
     this.#refresh();
+    await moved;
+    if (asked !== this.#asked || slide !== this.#slides || !this.#sliding) return;
+    this.#sliding = false;
+    this.#refresh();
+  }
+
+  /** Puts any checker still sliding where it was going. */
+  #settle(): void {
+    if (!this.#sliding) return;
+    this.#sliding = false;
+    this.board.set(this.#turn.position, this.#tray);
   }
 
   #move(path: Step[]): Promise<void> {
@@ -119,14 +148,18 @@ export class Mover {
     return this.board.play(path);
   }
 
-  async #takeBack(): Promise<void> {
-    if (!this.#still || !this.#turn.undo()) return;
-    this.#undo.disabled = this.#confirm.disabled = true;
-    await this.#animate(() => this.board.morph(this.#turn.position));
+  #takeBack(): void {
+    if (!this.#open || this.#turn.played.length === 0) return;
+    void this.#slide(() => {
+      this.#turn.undo();
+      return this.board.morph(this.#turn.position);
+    });
   }
 
   #finish(): void {
-    if (this.#still && this.#turn.complete) this.#confirmed(encode(this.#turn.position));
+    if (!this.#open || !this.#turn.complete) return;
+    this.#settle();
+    this.#confirmed(encode(this.#turn.position));
   }
 }
 

@@ -43,6 +43,7 @@ button:disabled { cursor: default; }
 .second { background: var(--felt); }
 .main:disabled { background: #1a4b57; color: var(--mint); }
 .second:disabled { color: var(--mint); opacity: .75; }
+:is(.main, .second, .quiet, .tabs button, .row):not(:disabled):active { opacity: .7; }
 .quiet { display: grid; place-items: center; text-decoration: none; min-height: 44px; width: 100%; color: var(--mint); font-weight: 600; }
 .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .pair { display: grid; grid-template-columns: 1fr 1.8fr; gap: 12px; }
