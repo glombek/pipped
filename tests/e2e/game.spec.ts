@@ -185,6 +185,7 @@ test('rings the checkers that can move, and counts down a double', async ({ page
   await expect(rings).toHaveCount(0);
   await page.locator('[data-place="8"]').click();
   await expect(dice).toHaveText('Double: 3 moves left');
+  await expect(page.locator('.surface .ghost')).toHaveCount(2);
   await expect(page.getByText('13/8 played. Three moves left.')).toBeVisible();
 });
 

@@ -302,9 +302,9 @@ export class Board {
       const dx = x - 73 + i * 38;
       const y = this.#height / 2 - 16;
       if (i < 2) return `<g opacity="${count > i ? 1 : FADED}">${die(n, 32, dx, y, side)}</g>`;
-      // Nobody rolled the other two, so they're ghosts, and they're used up first.
-      if (count <= i) return '';
-      return `<g opacity=".5">${die(n, 32, dx, y, side)}</g><rect x="${dx - 1}" y="${y - 1}" width="34" height="34" rx="8" fill="none" stroke="#fff" stroke-dasharray="4 3"/>`;
+      // Nobody rolled the other two, so they're ghosts. They're used up first, leaving their outlines.
+      const face = count > i ? `<g opacity=".5">${die(n, 32, dx, y, side)}</g>` : '';
+      return `${face}<rect class="ghost" x="${dx - 1}" y="${y - 1}" width="34" height="34" rx="8" fill="none" stroke="#fff" stroke-opacity="${face ? 1 : 0.6}" stroke-dasharray="4 3"/>`;
     }).join('') + label(count === 4 ? 'Double: play it 4 times' : count ? `Double: ${count} ${count === 1 ? 'move' : 'moves'} left` : 'Double');
   }
 
