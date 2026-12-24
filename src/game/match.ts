@@ -1,0 +1,82 @@
+import type { Day } from '../core/dates.ts';
+import { CHECKERS, decode, off, pipCount, type Position, type Side } from '../core/position.ts';
+import type { Dice } from '../core/rules.ts';
+import type { Level } from '../engine/player.ts';
+
+/** One game against the computer, saved after every roll and every turn. */
+export interface Match {
+  schema: 1;
+  level: Level;
+  startedOn: Day;
+  /** The rolls so far, the current one included, so that closing the app can't change it. The first has White's die, then Red's. */
+  rolls: Dice[];
+  /** Where each finished turn ended, from White's side. */
+  ends: string[];
+}
+
+export const START = '.B....e.c...Ee...C.E....b.';
+/** Far more than any real game, but it keeps a damaged save from being read forever. */
+const MOST_TURNS = 2000;
+
+export const begin = (level: Level, startedOn: Day): Match => ({ schema: 1, level, startedOn, rolls: [], ends: [] });
+
+export const position = (match: Match): Position => decode(match.ends.at(-1) ?? START);
+
+/** Whose turn it was, or is. The higher opening die goes first, then they alternate. */
+export function sideAt(match: Match, turn: number): Side {
+  const [white, red] = match.rolls[0]!;
+  return white > red === (turn % 2 === 0) ? 1 : -1;
+}
+
+export interface Outcome {
+  winner: Side;
+  /** 1, or 2 for a gammon, or 3 for a backgammon. */
+  points: 1 | 2 | 3;
+  /** How far the loser still had to go. */
+  pips: number;
+}
+
+export function outcome(at: Position): Outcome | undefined {
+  const winner = ([1, -1] as const).find((side) => off(at, side) === CHECKERS);
+  if (winner === undefined) return undefined;
+  const loser = -winner as Side;
+  // The winner's home, and the bar of a loser who still had to come in there.
+  const stuck = (winner === 1 ? at.slice(0, 7) : at.slice(19)).some((n) => n !== 0);
+  return { winner, points: off(at, loser) > 0 ? 1 : stuck ? 3 : 2, pips: pipCount(at, loser) };
+}
+
+export function readMatch(raw: string | null): Match | undefined {
+  try {
+    const m = JSON.parse(raw ?? 'null') as Match | null;
+    const ok =
+      m?.schema === 1 &&
+      ['easy', 'medium', 'hard'].includes(m.level) &&
+      typeof m.startedOn === 'string' &&
+      Array.isArray(m.rolls) &&
+      Array.isArray(m.ends) &&
+      m.ends.length <= MOST_TURNS &&
+      (m.rolls.length === m.ends.length || m.rolls.length === m.ends.length + 1) &&
+      m.rolls.every((r) => Array.isArray(r) && r.length === 2 && r.every((d) => Number.isInteger(d) && d >= 1 && d <= 6)) &&
+      (m.rolls.length === 0 || m.rolls[0]![0] !== m.rolls[0]![1]);
+    if (!ok) return undefined;
+    m.ends.forEach(decode);
+    return m;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface DiceCount {
+  rolls: number;
+  doubles: number;
+  /** The average roll, counting doubles twice as they are played. Fair dice give 8.17. */
+  average: number;
+}
+
+/** How the dice fell for one side. The opening roll belongs to whoever played it. */
+export function countDice(match: Match, side: Side): DiceCount {
+  const mine = match.rolls.filter((_, turn) => sideAt(match, turn) === side);
+  const doubles = mine.filter(([a, b]) => a === b).length;
+  const total = mine.reduce((sum, [a, b]) => sum + (a + b) * (a === b ? 2 : 1), 0);
+  return { rolls: mine.length, doubles, average: mine.length ? total / mine.length : 0 };
+}

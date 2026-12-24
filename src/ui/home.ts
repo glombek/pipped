@@ -1,9 +1,13 @@
 import { headline, isOver } from '../challenges/blot.ts';
-import { BLOT, ON_A_ROLL, type Game } from '../challenges/games.ts';
+import { BLOT, FREE_PLAY, LAUNCH, LONG_GAME, ON_A_ROLL, type Game } from '../challenges/games.ts';
 import { Loader } from '../challenges/load.ts';
-import { Store, isFinished, type Saved } from '../challenges/store.ts';
+import { Keep, Store, isFinished, type Saved } from '../challenges/store.ts';
 import { localDay, numberOn } from '../core/dates.ts';
 import { totalScore } from '../core/scoring.ts';
+import { engineFile } from '../engine/brain.ts';
+import { outcome, position, readMatch } from '../game/match.ts';
+import { unfinished } from './free-play.ts';
+import { matchKey } from './long-game.ts';
 import { Shell, deviceStorage } from './shell.ts';
 
 /** The list of games. The page itself is plain links; this adds how today went. */
@@ -18,6 +22,13 @@ export class Home extends Shell {
   async start(): Promise<void> {
     void this.#today(ON_A_ROLL, (saved) => isFinished(saved) && `${totalScore(saved.losses)}/100`);
     void this.#today(BLOT, ({ losses }) => isOver(losses) && headline(losses));
+    const keep = new Keep(deviceStorage());
+    const match = readMatch(keep.read(matchKey(numberOn(localDay(), LAUNCH))));
+    const end = match && outcome(position(match));
+    if (match) this.#say(LONG_GAME.type, end ? (end.winner === 1 ? 'Won' : 'Lost') : 'Carry on');
+    if (unfinished(keep)) this.#say(FREE_PLAY.type, 'Carry on');
+    // The computer player, for later. Under a megabyte, but not everyone wants that now.
+    if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void engineFile(this.#base).catch(() => undefined);
     // Coming back from a game can show the page just as it was left.
     addEventListener('pageshow', (event) => event.persisted && location.reload());
     const day = localDay();
@@ -31,10 +42,13 @@ export class Home extends Shell {
     const index = await loader.index().catch(() => undefined);
     if (!index) return; // The link still works, and the game says what's wrong.
     const today = numberOn(localDay(), index.launch);
-    // Saves both games for playing offline, even if only one gets opened.
+    // Saves every game for playing offline, even if only one gets opened.
     void loader.keepAhead(today, index.last);
     const saved = new Store(deviceStorage(), game).load(today);
-    const status = document.querySelector(`[data-game="${game.type}"] .status`);
-    if (status && saved?.losses.length) status.textContent = result(saved) || 'Carry on';
+    if (saved?.losses.length) this.#say(game.type, result(saved) || 'Carry on');
+  }
+
+  #say(type: string, words: string): void {
+    document.querySelector(`[data-game="${type}"] .status`)!.textContent = words;
   }
 }

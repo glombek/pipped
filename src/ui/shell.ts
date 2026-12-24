@@ -1,6 +1,5 @@
-import type { Game } from '../challenges/games.ts';
 import { MAX_NAME, cleanName } from '../challenges/share.ts';
-import type { Store } from '../challenges/store.ts';
+import type { Keep } from '../challenges/store.ts';
 import { SCORING, type Mark } from '../core/scoring.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
@@ -37,10 +36,10 @@ export const percent = (thousandths: number): string => `${(thousandths / 10).to
 
 export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, h('strong', {}, 'Pipped'), ' daily backgammon'));
 
-export const allGames = () => h('a', { class: 'quiet', href: './' }, 'All games');
+export const homeLink = () => h('a', { class: 'quiet', href: './' }, 'Home');
 
-export const header = (game: Game, number: number) =>
-  h('header', {}, brand(), h('div', { class: 'title' }, h('span', { class: 'game' }, game.name), h('span', { class: 'number' }, `#${number}`)));
+export const header = (name: string, detail: string) =>
+  h('header', {}, brand(), h('div', { class: 'title' }, h('span', { class: 'game' }, name), h('span', { class: 'number' }, detail)));
 
 export const button = (text: string, onclick: () => void, kind = 'main') => h('button', { type: 'button', class: kind, onclick }, text);
 
@@ -64,7 +63,7 @@ export function deviceStorage(): Storage | undefined {
 }
 
 /** The name box and share button. `message` gets the player's name. */
-export function sharing(store: Store, text: string, message: (name: string) => string): HTMLElement {
+export function sharing(store: Keep, text: string, message: (name: string) => string): HTMLElement {
   const name = h('input', { id: 'name', type: 'text', maxlength: MAX_NAME, autocomplete: 'given-name', value: store.name, placeholder: 'Optional' });
   name.addEventListener('change', () => (store.name = cleanName(name.value)));
   const said = h('p', { class: 'fine', 'aria-live': 'polite' });

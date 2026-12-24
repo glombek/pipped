@@ -1,7 +1,7 @@
 /** Redraws the icons and link preview from the app's own drawings: `node scripts/images.ts` */
 import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
-import { checker, gradients } from '../src/ui/drawings.ts';
+import { checker, die, gradients } from '../src/ui/drawings.ts';
 
 const defs = gradients.match(/<defs>[\s\S]*<\/defs>/)![0];
 const svg = (size: string, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${size}">${defs}${body}</svg>`;
@@ -37,5 +37,7 @@ await shoot(full(small), 180, 180, 'public/icons/apple-touch-icon.png');
 const rolling = preview('On a roll', 'Eight decisions. Same positions for everyone. Who finds the best moves?', checker(-1, 130, 212, 400) + checker(1, 130, 355, 210));
 await shoot(rolling, 1200, 630, 'public/previews/on-a-roll.png');
 await shoot(preview('Blot', 'One position. Three tries. Can you find the best move?', checker(1, 150, 300, 380)), 1200, 630, 'public/previews/blot.png');
+await shoot(preview('The long<br>game', 'A whole game a day. Same rolls for everyone. Who plays them best?', [0, 1, 2].map((i) => checker(-1, 84, 200, 130 + i * 154) + checker(1, 84, 440, 480 - i * 154)).join('')), 1200, 630, 'public/previews/long-game.png');
+await shoot(preview('Free play', 'Backgammon against the computer, whenever you like.', checker(-1, 104, 190, 420) + checker(1, 104, 430, 420) + die(5, 140, 140, 90) + die(3, 140, 350, 90)), 1200, 630, 'public/previews/free-play.png');
 await shoot(preview('Daily<br>games', 'Something new every day. Same positions for everyone.', checker(-1, 130, 212, 400) + checker(1, 130, 355, 210)), 1200, 630, 'public/previews/home.png');
 await browser.close();

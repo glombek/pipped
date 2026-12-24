@@ -1,6 +1,6 @@
 Pipped uses the work of others. Their licences follow.
 
-=== wildbg (challenge analysis), used under the MIT licence
+=== wildbg (challenge analysis, and the computer player's neural networks), used under the MIT licence
 https://github.com/carsten-wenderdel/wildbg
 
 MIT License

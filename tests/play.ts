@@ -13,7 +13,7 @@ export const puzzle = (n: number) =>
   parseChallenge(JSON.parse(readFileSync(`public/challenges/${BLOT.type}/${n}.json`, 'utf8')), n, BLOT).decisions[0]!;
 
 /** Moves the checkers by tapping the board, a step at a time. */
-export async function enterMove(page: Page, decision: Decision, position: string): Promise<void> {
+export async function enterMove(page: Page, decision: Pick<Decision, 'position' | 'dice'>, position: string): Promise<void> {
   for (const { from, to } of findPlay(decision.position, decision.dice, decode(position))!) {
     const source = page.locator(`[data-place="${from}"]`);
     const target = page.locator(`[data-place="${to === 0 ? 'off' : to}"]`);
@@ -23,7 +23,7 @@ export async function enterMove(page: Page, decision: Decision, position: string
   }
 }
 
-export async function playMove(page: Page, decision: Decision, position: string): Promise<void> {
+export async function playMove(page: Page, decision: Pick<Decision, 'position' | 'dice'>, position: string): Promise<void> {
   await enterMove(page, decision, position);
   await page.getByRole('button', { name: 'Confirm move' }).click();
 }

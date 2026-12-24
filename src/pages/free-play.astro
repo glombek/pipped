@@ -1,0 +1,18 @@
+---
+import Page from '../layouts/Page.astro';
+import { gradients } from '../ui/drawings.ts';
+const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
+---
+
+<Page
+  title="Free play | Pipped: daily backgammon"
+  description="Backgammon against the computer, whenever you like. Works offline."
+  preview="free-play.png"
+>
+  <Fragment set:html={gradients} />
+  <main id="app" data-base={base}>
+    <p class="loading">Setting up the board…</p>
+    <noscript>Pipped needs JavaScript to run.</noscript>
+  </main>
+  <script src="../ui/free-play-main.ts"></script>
+</Page>

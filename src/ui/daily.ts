@@ -1,33 +1,40 @@
-import type { Game } from '../challenges/games.ts';
-import { Loader, Unavailable, type Index } from '../challenges/load.ts';
+import type { Named } from '../challenges/games.ts';
+import { Unavailable, type Index } from '../challenges/load.ts';
 import { linkedNumber, type SharedResult } from '../challenges/share.ts';
-import { Store, type Saved } from '../challenges/store.ts';
 import { dayOf, formatDay, localDay, numberOn } from '../core/dates.ts';
 import { h } from './dom.ts';
-import { Shell, allGames, brand, button, deviceStorage } from './shell.ts';
+import { Shell, homeLink, brand, button } from './shell.ts';
+
+/** Where a game finds out what's on, and saves the days ahead for playing offline. */
+export interface Source {
+  index(): Promise<Index>;
+  keepAhead(from: number, last: number): Promise<void>;
+}
 
 /** What every daily game has in common: today's round, the earlier ones, and links from friends. */
 export abstract class Daily extends Shell {
   protected page: string;
-  protected store: Store;
-  protected loader: Loader;
+  #source: Source;
   protected index!: Index;
   protected friend: { number: number; result: SharedResult } | undefined;
   /** What one day's round is called. */
   protected abstract readonly noun: string;
 
-  constructor(root: HTMLElement, base: string, game: Game) {
+  protected get missing(): string {
+    return `This ${this.noun} isn’t saved on your device yet. Connect to the internet once and the next 30 days are saved for playing offline.`;
+  }
+
+  constructor(root: HTMLElement, base: string, game: Named, source: Source) {
     super(root);
     this.page = new URL(`${base}${game.type}`, location.href).href;
-    this.store = new Store(deviceStorage(), game);
-    this.loader = new Loader(base, game);
+    this.#source = source;
   }
 
   /** The start screen for a round that's open, or its result once finished. */
   protected abstract enter(number: number): void;
   protected abstract read(fragment: string): SharedResult | undefined;
-  /** What the list says about a finished round, or undefined if it isn't finished. */
-  protected abstract summary(saved: Saved): Node | undefined;
+  /** What the list says about a round: how it ended, or just that it's begun. */
+  protected abstract status(number: number): Node | 'begun' | undefined;
 
   protected get today(): number {
     return numberOn(localDay(), this.index.launch);
@@ -39,11 +46,11 @@ export abstract class Daily extends Shell {
 
   async start(): Promise<void> {
     try {
-      this.index = await this.loader.index();
+      this.index = await this.#source.index();
     } catch (error) {
       return this.problem(error, () => void this.start());
     }
-    void this.loader.keepAhead(this.today, this.index.last);
+    void this.#source.keepAhead(this.today, this.index.last);
     this.#open();
     addEventListener('hashchange', () => this.#open());
     // Left open overnight, the start screen should offer the new day. A round in progress is left alone.
@@ -52,7 +59,7 @@ export abstract class Daily extends Shell {
       if (document.hidden || this.today === day || this.busy) return;
       day = this.today;
       if (linkedNumber(location.search) === undefined) this.home(day);
-      void this.loader.keepAhead(day, this.index.last);
+      void this.#source.keepAhead(day, this.index.last);
     });
   }
 
@@ -89,10 +96,10 @@ export abstract class Daily extends Shell {
     const newest = Math.max(0, Math.min(today, this.index.last));
     const rows = Array.from({ length: newest }, (_, i) => {
       const number = newest - i;
-      const saved = this.store.load(number);
+      const status = this.status(number);
       return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => this.home(number) },
         h('span', { class: 'when' }, h('strong', {}, `#${number}`), ` ${number === today ? 'Today' : formatDay(dayOf(number, this.index.launch))}`),
-        (saved && this.summary(saved)) ?? h('strong', {}, saved?.losses.length ? 'Carry on' : 'Play')));
+        status instanceof Node ? status : h('strong', {}, status ? 'Carry on' : 'Play')));
     });
     this.show(
       'text',
@@ -100,7 +107,7 @@ export abstract class Daily extends Shell {
       h('h1', {}, `All ${noun}s`),
       rows.length > 0 ? h('ul', { class: 'rows' }, ...rows) : h('p', {}, `The first ${noun} hasn’t opened yet.`),
       button('Back to today', () => this.home(today)),
-      allGames(),
+      homeLink(),
     );
   }
 
@@ -111,7 +118,7 @@ export abstract class Daily extends Shell {
       brand(),
       h('h1', {}, offline ? 'You’re offline' : 'Something went wrong'),
       h('p', {}, offline
-        ? `This ${this.noun} isn’t saved on your device yet. Connect to the internet once and the next 30 days are saved for playing offline.`
+        ? this.missing
         : error instanceof Error ? `${error.message}.` : 'Please try again.'),
       button('Try again', retry),
       button(`All ${this.noun}s`, () => (this.index ? this.history() : location.reload()), 'quiet'),

@@ -1,7 +1,8 @@
 import { grade, type Challenge, type Decision, type Grade } from '../challenges/challenge.ts';
 import { ON_A_ROLL as GAME } from '../challenges/games.ts';
+import { Loader } from '../challenges/load.ts';
 import { decodeResult, shareText, type SharedResult } from '../challenges/share.ts';
-import { isFinished, type Saved } from '../challenges/store.ts';
+import { Store, isFinished, type Saved } from '../challenges/store.ts';
 import { localDay } from '../core/dates.ts';
 import { notation } from '../core/notation.ts';
 import { decode, type Position } from '../core/position.ts';
@@ -12,7 +13,7 @@ import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
 import { Daily } from './daily.ts';
-import { allGames, brand, button, header, marksKey, percent, sharing } from './shell.ts';
+import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing } from './shell.ts';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -23,14 +24,21 @@ const ordinal = (n: number) => `${n}${ENDINGS[ordinals.select(n)] ?? 'th'}`;
 export class App extends Daily {
   protected readonly noun = 'challenge';
 
+  protected store = new Store(deviceStorage(), GAME);
+  protected loader: Loader;
+
   constructor(root: HTMLElement, base: string) {
-    super(root, base, GAME);
+    const loader = new Loader(base, GAME);
+    super(root, base, GAME, loader);
+    this.loader = loader;
   }
 
   protected read = decodeResult;
 
-  protected summary(saved: Saved): Node | undefined {
-    return isFinished(saved) ? h('strong', {}, String(totalScore(saved.losses))) : undefined;
+  protected status(number: number): Node | 'begun' | undefined {
+    const saved = this.store.load(number);
+    if (!saved?.losses.length) return undefined;
+    return isFinished(saved) ? h('strong', {}, String(totalScore(saved.losses))) : 'begun';
   }
 
   #progress(losses: readonly number[], current: number): HTMLElement {
@@ -104,7 +112,7 @@ export class App extends Daily {
     let number = 0;
     const mover = new Mover((position) => answer(position));
     const { board, say } = mover;
-    const screen = this.show('play', h('div', { class: 'head' }, header(GAME, challenge.number), top), board.el, panel);
+    const screen = this.show('play', h('div', { class: 'head' }, header(GAME.name, `#${challenge.number}`), top), board.el, panel);
     const gone = () => screen !== this.screen;
     const heading = (title: string) => h('h1', {}, title);
 
@@ -113,7 +121,7 @@ export class App extends Daily {
       decision = challenge.decisions[number]!;
       top.replaceChildren(this.#progress(saved.losses, number), h('div', { class: 'prompt' }, heading('Find White’s best move'), say));
       panel.replaceChildren(...mover.controls);
-      mover.ask(decision, `${note}You rolled ${decision.dice.join('-')}.`);
+      mover.ask(decision, needsTray(decision), `${note}You rolled ${decision.dice.join('-')}.`);
     };
 
     const answer = (position: string) => {
@@ -236,14 +244,14 @@ export class App extends Daily {
         h('span', { class: 'n' }, String(i + 1)), draw.mark(markFor(loss)), h('span', { class: 'when' }, SCORING.marks[markFor(loss)].label), draw.smallDice(saved.rolls[i]!), h('strong', {}, String(pointsFor(loss))))));
     this.show(
       'results',
-      header(GAME, saved.number),
+      header(GAME.name, `#${saved.number}`),
       h('div', { class: 'total' }, h('h1', { class: 'score', 'aria-label': `${score} out of 100` }, h('strong', {}, String(score)), h('span', {}, '/100')), streak),
       h('ol', { class: 'rows' }, ...rows),
       h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
       this.#sharing(saved, 'Share result'),
       button('What the marks mean', () => this.#help(saved.number), 'quiet'),
       button('All challenges', () => this.history(), 'quiet'),
-      allGames(),
+      homeLink(),
     );
   }
 
@@ -317,7 +325,7 @@ export class App extends Daily {
     board.dice(decision.dice);
     this.show(
       'review',
-      h('div', { class: 'head' }, header(GAME, saved.number), h('div', { class: 'top' }, this.#progress(saved.losses, i))),
+      h('div', { class: 'head' }, header(GAME.name, `#${saved.number}`), h('div', { class: 'top' }, this.#progress(saved.losses, i))),
       board.el,
       h('div', { class: 'below' },
         h('div', { class: 'tabs', role: 'group', 'aria-label': 'Show on the board' }, ...tabs),

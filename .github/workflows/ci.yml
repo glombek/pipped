@@ -60,3 +60,5 @@ jobs:
           ./generator/target/release/pipped-generator validate --game blot
       - name: The app's rules match wildbg's
         run: npm run test:engine -- 100000 "$GITHUB_RUN_NUMBER"
+      - name: The computer player agrees with wildbg
+        run: npm run test:computer -- 500 "$GITHUB_RUN_NUMBER"

@@ -77,6 +77,9 @@ enum Command {
         count: usize,
         #[arg(long, default_value_t = 1)]
         seed: u64,
+        /// With a folder of networks, also print what each position is worth: at a glance, then one roll on
+        #[arg(long)]
+        nets: Option<String>,
     },
 }
 
@@ -126,7 +129,7 @@ fn run(command: Command) -> Result<(), String> {
             }
             Ok(())
         }
-        Command::Fixtures { count, seed } => fixtures(count, seed),
+        Command::Fixtures { count, seed, nets } => fixtures(count, seed, nets.as_deref()),
     }
 }
 
@@ -198,12 +201,13 @@ fn write_new(path: &Path, text: &str) -> Result<(), String> {
     linked
 }
 
-fn fixtures(count: usize, seed: u64) -> Result<(), String> {
+fn fixtures(count: usize, seed: u64, nets: Option<&str>) -> Result<(), String> {
     use engine::position::{GameState, STARTING};
     use std::io::Write;
     let mut rng = fastrand::Rng::with_seed(seed);
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     let mut position = STARTING;
+    let analyst = nets.map(analysis::Analyst::load).transpose()?;
     // Random legal play reaches bars, blocks, races and bear-offs that sensible play rarely does.
     for _ in 0..count {
         let roll = [rng.u8(1..=6), rng.u8(1..=6)];
@@ -211,13 +215,17 @@ fn fixtures(count: usize, seed: u64) -> Result<(), String> {
         let mut results: Vec<String> = after.iter().map(|p| encode(&p.sides_switched())).collect();
         results.sort();
         results.dedup();
-        let line = format!(
+        let mut line = format!(
             "{} {}{} {}",
             encode(&position),
             roll[0],
             roll[1],
             results.join(",")
         );
+        if let Some(analyst) = &analyst {
+            let (glance, ahead) = analyst.worth(&position);
+            line += &format!(" {glance:.5} {ahead:.5}");
+        }
         writeln!(out, "{line}").map_err(|e| e.to_string())?;
         position = after[rng.usize(0..after.len())];
         if position.game_state() != GameState::Ongoing {

@@ -1,7 +1,7 @@
 import type { Decision } from '../challenges/challenge.ts';
 import { notation } from '../core/notation.ts';
 import { OFF, WHITE_BAR, decode, encode, flip, off, pipCount, type Position } from '../core/position.ts';
-import { Turn, type Step } from '../core/rules.ts';
+import { Turn, type Dice, type Step } from '../core/rules.ts';
 import { Board, type Choices } from './board.ts';
 import { h } from './dom.ts';
 import { undoIcon } from './drawings.ts';
@@ -18,7 +18,7 @@ export class Mover {
   #undo = h('button', { type: 'button', class: 'second', onclick: () => void this.#takeBack() }, undoIcon(), 'Undo');
   #confirm = h('button', { type: 'button', class: 'main', onclick: () => this.#finish() }, 'Confirm move');
   #confirmed: (position: string) => void;
-  #decision!: Decision;
+  #dice!: Dice;
   #opening = '';
   #refuse: (position: string) => string | undefined = () => undefined;
   #turn!: Turn;
@@ -34,16 +34,16 @@ export class Mover {
     this.controls = [this.#status, h('div', { class: 'pair' }, this.#undo, this.#confirm)];
   }
 
-  /** `refuse` can turn down a finished move, saying why. */
-  ask(decision: Decision, opening: string, refuse: (position: string) => string | undefined = () => undefined): void {
+  /** `tray` makes room for borne-off checkers. `refuse` can turn down a finished move, saying why. */
+  ask({ position, dice }: { position: Position; dice: Dice }, tray: boolean, opening: string, refuse: (position: string) => string | undefined = () => undefined): void {
     this.#asked++;
-    this.#decision = decision;
+    this.#dice = dice;
     this.#opening = opening;
     this.#refuse = refuse;
-    this.#turn = new Turn(decision.position, decision.dice);
+    this.#turn = new Turn(position, dice);
     this.#selected = undefined;
     this.#still = true;
-    this.board.set(decision.position, needsTray(decision));
+    this.board.set(position, tray);
     this.#refresh();
   }
 
@@ -57,7 +57,6 @@ export class Mover {
 
   #refresh(): void {
     const turn = this.#turn;
-    const { dice } = this.#decision;
     const options = turn.options();
     const starts = [...new Set(options.map((o) => o.from))];
     let selected = this.#selected;
@@ -70,7 +69,7 @@ export class Mover {
     const targets = [...destinations.keys()].map((to): Place => (to === OFF ? 'off' : to));
     for (const t of targets) actions.set(t, 'Move here');
     this.board.choose({ actions, selected, targets });
-    this.board.dice(dice, turn.remaining);
+    this.board.dice(this.#dice, turn.remaining);
 
     const done = turn.complete;
     const refused = done ? this.#refuse(encode(turn.position)) : undefined;
@@ -108,7 +107,7 @@ export class Mover {
 
   #move(path: Step[]): Promise<void> {
     for (const step of path) this.#turn.play(step);
-    this.board.dice(this.#decision.dice, this.#turn.remaining);
+    this.board.dice(this.#dice, this.#turn.remaining);
     return this.board.play(path);
   }
 

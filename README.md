@@ -29,6 +29,15 @@ npm run test:engine  # compares the app's rules with wildbg's over 100,000 posit
 
 **Blot** has its own puzzles in `public/challenges/blot`. Add `--game blot` to either command to work on them.
 
+## The computer player
+
+The long game and Free play need no challenge files. `src/engine` runs wildbg's networks in the browser from `public/engine`, packed by `node scripts/nets.ts`.
+
+```shell
+npm run test:computer                              # compares it with wildbg (slow: about 15 positions a second)
+node scripts/tournament.ts hard medium 200         # plays two levels against each other
+```
+
 Upcoming answers can be read in this repository. That's accepted. **Never change a challenge once its day is near**: CI refuses it.
 
 ## Workflows

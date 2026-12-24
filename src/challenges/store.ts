@@ -44,17 +44,15 @@ function readable(raw: string | null, number: number, game: Game): Saved | undef
 }
 
 /** Falls back to memory if the browser refuses storage, so the game still works. */
-export class Store {
+export class Keep {
   #memory = new Map<string, string>();
   #storage: Storage | undefined;
-  #game: Game;
 
-  constructor(storage: Storage | undefined, game: Game) {
-    this.#game = game;
+  constructor(storage: Storage | undefined) {
     this.#storage = storage;
   }
 
-  #get(key: string): string | null {
+  read(key: string): string | null {
     try {
       return this.#storage?.getItem(key) ?? this.#memory.get(key) ?? null;
     } catch {
@@ -62,7 +60,7 @@ export class Store {
     }
   }
 
-  #set(key: string, value: string): void {
+  write(key: string, value: string): void {
     this.#memory.set(key, value);
     try {
       this.#storage?.setItem(key, value);
@@ -71,26 +69,37 @@ export class Store {
     }
   }
 
+  /** The player's name, shared by every game. */
+  get name(): string {
+    return this.read(NAME) ?? '';
+  }
+
+  set name(name: string) {
+    this.write(NAME, name);
+  }
+}
+
+/** Rounds of one of the games that come from challenge files. */
+export class Store extends Keep {
+  #game: Game;
+
+  constructor(storage: Storage | undefined, game: Game) {
+    super(storage);
+    this.#game = game;
+  }
+
   #key = (number: number): string => `pipped:${this.#game.type}:${number}`;
 
   load(number: number): Saved | undefined {
-    return readable(this.#get(this.#key(number)), number, this.#game);
+    return readable(this.read(this.#key(number)), number, this.#game);
   }
 
   save(saved: Saved): void {
-    this.#set(this.#key(saved.number), JSON.stringify(saved));
+    this.write(this.#key(saved.number), JSON.stringify(saved));
   }
 
   start(number: number, today: Day): Saved {
     return { schema: 1, type: this.#game.type, number, scoring: SCORING.version, startedOn: today, choices: [], losses: [], rolls: [] };
-  }
-
-  get name(): string {
-    return this.#get(NAME) ?? '';
-  }
-
-  set name(name: string) {
-    this.#set(NAME, name);
   }
 
   /** Days of On a roll in a row, each finished and started on its own day. Today not played yet doesn't break it. */

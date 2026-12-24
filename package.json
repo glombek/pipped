@@ -12,6 +12,7 @@
     "check": "astro check",
     "test": "vitest run",
     "test:engine": "node scripts/compare-rules.ts",
+    "test:computer": "node scripts/compare-engine.ts",
     "images": "node scripts/images.ts",
     "test:e2e": "playwright test"
   },

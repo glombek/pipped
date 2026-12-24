@@ -50,6 +50,15 @@ impl Analyst {
         &self.net.evaluator
     }
 
+    /// Points a game for the player on turn: from the network alone, and looking one roll ahead.
+    pub fn worth(&self, position: &Position) -> (f64, f64) {
+        let equity = |p: Probabilities| score(&p).equity;
+        (
+            equity(self.net().eval(position)),
+            equity(self.net.eval(position)),
+        )
+    }
+
     /// Quick best move, for playing up to a starting position.
     pub fn quick(&self, position: &Position, dice: &Dice) -> Vec<Move> {
         self.net

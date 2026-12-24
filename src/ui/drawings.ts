@@ -59,6 +59,9 @@ function art(checkers: string): SVGSVGElement {
 }
 
 export const startArt = () => art(checker(-1, 76, 195, 296) + checker(1, 76, 195, 140));
+/** A whole column of each side's checkers. */
+export const longArt = () => art([0, 1, 2].map((i) => checker(-1, 58, 104, 84 + i * 106) + checker(1, 58, 286, 336 - i * 106)).join(''));
+export const freeArt = () => art(checker(-1, 70, 118, 262) + checker(1, 70, 272, 262) + die(5, 92, 92, 66) + die(3, 92, 206, 66));
 /** One checker, all alone. */
 export const blotArt = () => art(checker(1, 96, 195, 280));
 /** A white checker a nose ahead of a red one: pipped. */

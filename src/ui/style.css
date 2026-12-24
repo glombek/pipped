@@ -136,14 +136,24 @@ textarea { margin-top: 6px; }
 .update { position: fixed; z-index: 1; inset: auto 12px max(12px, env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 14px; background: var(--cream); color: var(--ground); font-weight: 600; }
 .update button { min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--ground); color: var(--cream); font-weight: 700; }
 
-.games { display: grid; gap: 14px; margin: 14px 0 6px; }
-.games a { display: flex; align-items: center; gap: 14px; min-height: 124px; padding: 0 16px 0 0; border-radius: 18px; overflow: hidden; background: var(--felt); color: var(--cream); text-decoration: none; }
+h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
+.games { display: grid; gap: 12px; margin-top: 8px; }
+.games a { display: flex; align-items: center; gap: 12px; min-height: 100px; padding: 0 14px 0 0; border-radius: 18px; overflow: hidden; background: var(--felt); color: var(--cream); text-decoration: none; }
 .games svg { flex: none; align-self: stretch; width: 92px; height: auto; background: var(--deep); }
-.games .about { flex: 1; }
+.games .about { flex: 1; padding-block: 12px; }
 .games .about > * { display: block; }
-.games .about strong { font-size: 27px; line-height: 1.1; font-weight: 800; letter-spacing: -.6px; }
-.games .about span { margin-top: 5px; font-size: 16px; line-height: 1.3; color: #cfe6e3; }
+.games .about strong { font-size: 24px; line-height: 1.1; font-weight: 800; letter-spacing: -.6px; }
+.games .about span { margin-top: 4px; font-size: 16px; line-height: 1.3; color: #cfe6e3; }
 .games .status { flex: none; max-width: 84px; padding: 8px 14px; border-radius: 12px; background: var(--cream); color: var(--ground); font-weight: 700; line-height: 1.15; text-align: center; }
+
+.levels { display: grid; gap: 8px; }
+.dice table { width: 100%; border-collapse: collapse; }
+.dice :is(th, td) { padding: 6px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 600; }
+.dice th:first-child { text-align: left; }
+.dice thead th, .dice th[scope='row'] { color: var(--mint); }
+.dice thead th { border: 0; }
+.dice summary { min-height: 44px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.record { padding-left: 2em; list-style: decimal; line-height: 1.7; }
 
 .marks.tries { gap: 12px; }
 .marks.tries .mark { width: 34px; height: 34px; }
@@ -157,7 +167,6 @@ textarea { margin-top: 6px; }
 @media (max-width: 350px) {
   .games svg { width: 58px; }
   .games a { gap: 10px; padding-right: 10px; }
-  .games .about { padding-block: 10px; }
   .games .status { padding-inline: 10px; }
 }
 

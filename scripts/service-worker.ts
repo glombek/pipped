@@ -13,8 +13,8 @@ export function serviceWorker(): AstroIntegration {
         const files = (await readdir(root, { recursive: true, withFileTypes: true }))
           .filter((f) => f.isFile())
           .map((f) => `${f.parentPath}/${f.name}`.slice(root.length).replace(/^\/+/, ''))
-          // Challenges have their own cache. Preview images are only for other sites.
-          .filter((f) => !/^(challenges|previews)\/|^(sw\.js|404\.html|CNAME)$/.test(f))
+          // Challenges and the engine have caches of their own. Preview images are only for other sites.
+          .filter((f) => !/^(challenges|engine|previews)\/|^(sw\.js|404\.html|CNAME)$/.test(f))
           .sort();
         const template = await readFile(new URL('./sw.template.js', import.meta.url), 'utf8');
         const hash = createHash('sha256').update(template);

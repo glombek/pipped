@@ -16,7 +16,7 @@ test('from the list of games to a first-try win and back @base', async ({ page }
   await button(page, 'Play puzzle #1').click();
   await win(page, 1);
   await expect(heading(page, 'Spot on!')).toBeVisible();
-  await page.getByRole('link', { name: 'All games' }).click();
+  await page.getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('link', { name: /Blot.*Spot on!/ })).toBeVisible();
   await page.getByRole('link', { name: /On a roll.*Play/ }).click();
   await expect(button(page, 'Play challenge #1')).toBeVisible();

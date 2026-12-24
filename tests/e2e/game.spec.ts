@@ -1,0 +1,157 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { encode } from '../../src/core/position.ts';
+import { Turn } from '../../src/core/rules.ts';
+import { FILE, Judge } from '../../src/engine/net.ts';
+import { choose } from '../../src/engine/player.ts';
+import { START, outcome, position, sideAt, type Match } from '../../src/game/match.ts';
+import { LAUNCH_NOON, playMove } from '../play.ts';
+
+const judge = new Judge(new Uint8Array(readFileSync(`public/${FILE}`)).buffer);
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+const saved = (page: Page, key: string): Promise<Match> => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), key);
+const LONG = 'pipped:long-game:1';
+const FREE = 'pipped:free-play:current';
+
+/** Waits for White's turn and plays it well, `turns` times or to the end. */
+async function playOn(page: Page, key: string, turns = Infinity): Promise<Match> {
+  for (let i = 0; ; ) {
+    const over = page.getByRole('heading', { name: / won/ });
+    await expect(over.or(page.getByRole('heading', { name: 'Your turn' })).first()).toBeVisible();
+    const match = await saved(page, key);
+    if (outcome(position(match))) return match;
+    if (match.rolls.length === match.ends.length || sideAt(match, match.ends.length) !== 1) continue;
+    if (i++ === turns) return match;
+    const at = position(match);
+    const dice = match.rolls.at(-1)!;
+    const end = encode([...choose(judge, Int8Array.from(at), dice, 'hard', 0)]);
+    if (end === encode(at)) await button(page, 'Carry on').click();
+    else await playMove(page, { position: at, dice }, end);
+    await expect.poll(async () => (await saved(page, key)).ends.length).toBeGreaterThan(match.ends.length);
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && /policy|refused to/i.test(m.text()) && problems.push(m.text()));
+  (page as any).problems = problems;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: new Date(LAUNCH_NOON) });
+});
+test.afterEach(({ page }) => expect((page as any).problems).toEqual([]));
+
+test('a whole long game, closed part way, then shared @base', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => ((window as any).copied = t) } });
+  });
+  await page.goto('');
+  await page.getByRole('link', { name: /The long game.*Play/ }).click();
+  await button(page, 'Play game #1').click();
+  const before = await playOn(page, LONG, 3);
+  await page.reload();
+  await button(page, 'Carry on with game #1').click();
+  await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
+  // Nothing was replayed or rolled again.
+  expect(await saved(page, LONG)).toEqual(before);
+  const match = await playOn(page, LONG);
+  await expect(page.getByText(/^By \d+ pips?\./)).toBeVisible();
+  await button(page, 'Share result').click();
+  await expect(page.getByText('Copied. Paste it to a friend.')).toBeVisible();
+  const words: string = await page.evaluate(() => (window as any).copied);
+  expect(words).toMatch(/^Pipped: The long game #1\n(Won|Lost).* by \d+ pips?\n(⚪|🔴)+\nhttp:.*\/long-game\?c=1#1\.1\.\w{6}\.$/u);
+  await page.getByText('Every roll and move').click();
+  await expect(page.locator('.record li')).toHaveCount(match.ends.length);
+  // Sent to themselves, it's a draw.
+  await page.goto('');
+  await expect(page.getByRole('link', { name: /The long game.*(Won|Lost)/ })).toBeVisible();
+  await page.goto(words.split('\n')[3]!);
+  await expect(page.getByRole('heading', { name: 'Neck and neck' })).toBeVisible();
+});
+
+test('everyone gets the same rolls, whatever they play', async ({ page, browser }) => {
+  const other = await browser.newPage({ reducedMotion: 'reduce' });
+  await other.clock.install({ time: new Date(LAUNCH_NOON) });
+  const games: Match[] = [];
+  for (const [one, best] of [[page, true], [other, false]] as const) {
+    await one.goto(new URL('long-game', 'http://localhost:4173/').href);
+    await button(one, 'Play game #1').click();
+    for (let i = 0; i < 3; i++) {
+      if (best) await playOn(one, LONG, 1);
+      else {
+        await expect(one.getByRole('heading', { name: 'Your turn' })).toBeVisible();
+        const match = await saved(one, LONG);
+        const at = position(match);
+        const dice = match.rolls.at(-1)!;
+        await playMove(one, { position: at, dice }, [...new Turn(at, dice).results().keys()].at(-1)!);
+        await expect.poll(async () => (await saved(one, LONG)).rolls.length).toBe(match.rolls.length + 2);
+      }
+    }
+    games.push(await saved(one, LONG));
+  }
+  await other.close();
+  const shared = Math.min(...games.map((g) => g.rolls.length));
+  expect(shared).toBeGreaterThan(5);
+  expect(games[0]!.rolls.slice(0, shared)).toEqual(games[1]!.rolls.slice(0, shared));
+  expect(games[0]!.ends).not.toEqual(games[1]!.ends);
+});
+
+test('free play offline, at another level', async ({ page, context }) => {
+  await page.goto('');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pipped-engine-v1')).keys()).length)).toBe(1);
+  await context.setOffline(true);
+  await page.getByRole('link', { name: /Free play.*Play/ }).click();
+  await button(page, 'Hard').click();
+  await expect(page.getByText('No games finished on Hard yet.')).toBeVisible();
+  await button(page, 'Play').click();
+  const match = await playOn(page, FREE, 2);
+  expect(match.level).toBe('hard');
+  await page.getByRole('link', { name: 'Pipped daily backgammon' }).click();
+  await page.getByRole('link', { name: /Free play.*Carry on/ }).click();
+  await button(page, 'Carry on with your Hard game').click();
+  await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
+  expect(await saved(page, FREE)).toEqual(match);
+});
+
+const ending = (at: string, rolls: [number, number][]) => ({ schema: 1, level: 'easy', startedOn: '2026-12-24', rolls, ends: [START, at] });
+
+test('bearing off the last checker wins, and is counted once', async ({ page }) => {
+  await page.goto('free-play');
+  await page.evaluate(([k, m]) => localStorage.setItem(k!, m!), [FREE, JSON.stringify(ending('.a...................O....', [[6, 1], [2, 1], [6, 5]]))]);
+  await page.reload();
+  await button(page, 'Carry on with your Easy game').click();
+  await playOn(page, FREE);
+  await expect(page.getByRole('heading', { name: 'You won a gammon!' })).toBeVisible();
+  await expect(page.getByText('You’ve won 1 of 1 on Easy.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('No games finished on Medium yet.')).toBeVisible();
+  await button(page, 'Easy').click();
+  await expect(page.getByText('You’ve won 1 of 1 on Easy.')).toBeVisible();
+  await expect(button(page, 'Play')).toBeVisible();
+});
+
+test('says so when there is no move', async ({ page }) => {
+  await page.goto('free-play');
+  // White is on the bar against a closed board.
+  await page.evaluate(([k, m]) => localStorage.setItem(k!, m!), [FREE, JSON.stringify(ending('.n.................BBBBBBa', [[6, 1], [2, 1], [6, 5]]))]);
+  await page.reload();
+  await button(page, 'Carry on with your Easy game').click();
+  await expect(page.getByText('You rolled 6-5, but can’t move.')).toBeVisible();
+  await button(page, 'Carry on').click();
+  await expect.poll(async () => (await saved(page, FREE)).ends.length).toBeGreaterThanOrEqual(3);
+});
+
+for (const [name, width, height] of [['small', 360, 640], ['tiny', 320, 568], ['sideways', 740, 360]] as const) {
+  test(`a game fits a ${name} screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('free-play');
+    await button(page, 'Play').click();
+    await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
+    const box = (await button(page, 'Confirm move').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+}

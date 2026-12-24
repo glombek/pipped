@@ -1,8 +1,9 @@
 import { decodeTries, gammonNote, headline, isOver, isSolved, rating, shareTries } from '../challenges/blot.ts';
 import { grade, type Challenge, type Grade } from '../challenges/challenge.ts';
 import { BLOT as GAME } from '../challenges/games.ts';
+import { Loader } from '../challenges/load.ts';
 import type { SharedResult } from '../challenges/share.ts';
-import type { Saved } from '../challenges/store.ts';
+import { Store, type Saved } from '../challenges/store.ts';
 import { localDay } from '../core/dates.ts';
 import { notation } from '../core/notation.ts';
 import { decode } from '../core/position.ts';
@@ -12,7 +13,7 @@ import { Daily } from './daily.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
-import { allGames, brand, button, header, marksKey, percent, sharing } from './shell.ts';
+import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing } from './shell.ts';
 
 const WORDS = ['No', 'One', 'Two', 'Three'];
 
@@ -20,14 +21,21 @@ const WORDS = ['No', 'One', 'Two', 'Three'];
 export class Blot extends Daily {
   protected readonly noun = 'puzzle';
 
+  protected store = new Store(deviceStorage(), GAME);
+  protected loader: Loader;
+
   constructor(root: HTMLElement, base: string) {
-    super(root, base, GAME);
+    const loader = new Loader(base, GAME);
+    super(root, base, GAME, loader);
+    this.loader = loader;
   }
 
   protected read = decodeTries;
 
-  protected summary({ losses }: Saved): Node | undefined {
-    return isOver(losses) ? h('span', { class: 'marks' }, ...losses.map((l) => draw.mark(markFor(l)))) : undefined;
+  protected status(number: number): Node | 'begun' | undefined {
+    const saved = this.store.load(number);
+    if (!saved?.losses.length) return undefined;
+    return isOver(saved.losses) ? h('span', { class: 'marks' }, ...saved.losses.map((l) => draw.mark(markFor(l)))) : 'begun';
   }
 
   protected enter(number: number): void {
@@ -97,7 +105,7 @@ export class Blot extends Daily {
     const panel = h('div', { class: 'below' });
     const mover = new Mover((position) => answer(position));
     const { board } = mover;
-    this.show('play', h('div', { class: 'head' }, header(GAME, puzzle.number), top), board.el, panel);
+    this.show('play', h('div', { class: 'head' }, header(GAME.name, `#${puzzle.number}`), top), board.el, panel);
 
     const frame = () => {
       top.replaceChildren(
@@ -107,7 +115,7 @@ export class Blot extends Daily {
     };
 
     const ask = () => {
-      mover.ask(decision, 'Tap a checker, then where it should go.', (position) =>
+      mover.ask(decision, needsTray(decision), 'Tap a checker, then where it should go.', (position) =>
         saved.choices.includes(position) ? 'You’ve tried that one.' : undefined);
     };
 
@@ -172,7 +180,7 @@ export class Blot extends Daily {
     const board = new Board(() => undefined);
     const screen = this.show(
       'review',
-      h('div', { class: 'head' }, header(GAME, saved.number),
+      h('div', { class: 'head' }, header(GAME.name, `#${saved.number}`),
         h('div', { class: 'ending' }, h('h1', {}, headline(losses)),
           h('p', { class: 'say' }, !solved
             ? 'Here’s the one that got away.'
@@ -186,7 +194,7 @@ export class Blot extends Daily {
         this.#sharing(saved, 'Share result'),
         button('What the marks mean', () => this.#help(saved.number), 'quiet'),
         button('All puzzles', () => this.history(), 'quiet'),
-        allGames()),
+        homeLink()),
     );
     const tray = needsTray(decision);
     board.dice(decision.dice);

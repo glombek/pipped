@@ -1,7 +1,11 @@
-export interface Game {
-  /** Names the game's files, saved results and links. Never changes once published. */
+export interface Named {
+  /** Names the game's address, files, saved results and links. Never changes once published. */
   readonly type: string;
   readonly name: string;
+}
+
+/** A game whose rounds come from challenge files. */
+export interface Game extends Named {
   readonly schema: 1;
   /** Decisions in each challenge file. */
   readonly decisions: number;
@@ -13,3 +17,12 @@ export const ON_A_ROLL = { type: 'on-a-roll', name: 'On a roll', schema: 1, deci
 
 /** One position a day, and three tries at it. */
 export const BLOT = { type: 'blot', name: 'Blot', schema: 1, decisions: 1, answers: 3 } as const satisfies Game;
+
+/** A whole game against the computer, with the same rolls for everyone that day. */
+export const LONG_GAME = { type: 'long-game', name: 'The long game' } as const satisfies Named;
+
+/** A whole game against the computer, whenever you like. */
+export const FREE_PLAY = { type: 'free-play', name: 'Free play' } as const satisfies Named;
+
+/** The long game needs no files, so it isn't told its launch date by one. It shares the others'. */
+export const LAUNCH = '2026-12-24';
