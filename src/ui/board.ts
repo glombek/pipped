@@ -3,9 +3,6 @@ import type { Dice, Step } from '../core/rules.ts';
 import { checker, die } from './drawings.ts';
 import { buzzing, h, still, wait } from './dom.ts';
 
-/** Being chosen between. */
-const look: { movable: 'ring' | 'dot' | 'dim'; doubles: 'ghost' | 'half' | 'label' } = { movable: 'dim', doubles: 'half', ...(globalThis as any).look };
-
 const W = 358;
 /** Trays for checkers borne off sit above and below, so the board itself stays as wide as ever. */
 const TRAY = 27;
@@ -300,30 +297,15 @@ export class Board {
     const n = dice[0];
     const x = SIDE + (side === 1 ? HALF + BAR : 0) + HALF / 2;
     const label = (text: string) => `<text class="double" x="${x}" y="${this.#height / 2 + 36}">${text}</text>`;
-    if (look.doubles === 'ghost') {
-      const s = 32;
-      this.#dice.innerHTML = [0, 1, 2, 3].map((i) => {
-        const dx = x - 73 + i * 38;
-        const y = this.#height / 2 - 16;
-        // The extra two are used up first.
-        if (i < 2) return `<g opacity="${left.length > i ? 1 : FADED}">${die(n, s, dx, y, side)}</g>`;
-        if (left.length <= i) return '';
-        return `<g opacity=".5">${die(n, s, dx, y, side)}</g><rect x="${dx - 1}" y="${y - 1}" width="34" height="34" rx="8" fill="none" stroke="#fff" stroke-dasharray="4 3"/>`;
-      }).join('') + label('Double: play it 4 times');
-    } else if (look.doubles === 'half') {
-      this.#dice.innerHTML = [0, 1].map((i) => {
-        const uses = Math.min(2, Math.max(0, left.length - (1 - i) * 2));
-        const at = this.#die(n, i, side);
-        // Each die is played twice, and loses its left half after the first.
-        const cx = x + (i ? 23 : -23);
-        const cy = this.#height / 2;
-        const half = `<svg x="${cx}" y="${cy - 20}" width="20" height="40" viewBox="${cx} ${cy - 20} 20 40">${at}</svg>`;
-        return uses === 2 ? at : `<g opacity="${FADED}">${at}</g>${uses ? half : ''}`;
-      }).join('') + label(left.length ? `Double: ${left.length} ${left.length === 1 ? 'move' : 'moves'}` : 'Double');
-    } else {
-      this.#dice.innerHTML = [0, 1].map((i) => `<g opacity="${left.length > i ? 1 : FADED}">${this.#die(n, i, side)}</g>`).join('') +
-        `<g transform="translate(${x + 62} ${this.#height / 2})"><circle r="15" fill="#ffd84d"/><text class="times" y="5">×${left.length}</text></g>` + label('Double');
-    }
+    const count = left.length;
+    this.#dice.innerHTML = [0, 1, 2, 3].map((i) => {
+      const dx = x - 73 + i * 38;
+      const y = this.#height / 2 - 16;
+      if (i < 2) return `<g opacity="${count > i ? 1 : FADED}">${die(n, 32, dx, y, side)}</g>`;
+      // Nobody rolled the other two, so they're ghosts, and they're used up first.
+      if (count <= i) return '';
+      return `<g opacity=".5">${die(n, 32, dx, y, side)}</g><rect x="${dx - 1}" y="${y - 1}" width="34" height="34" rx="8" fill="none" stroke="#fff" stroke-dasharray="4 3"/>`;
+    }).join('') + label(count === 4 ? 'Double: play it 4 times' : count ? `Double: ${count} ${count === 1 ? 'move' : 'moves'} left` : 'Double');
   }
 
   #drawMarks(): void {
@@ -346,19 +328,9 @@ export class Board {
     let marks = '';
     if (selected !== undefined) marks += ring(selected, count(selected) - 1, count(selected), 'fill="none" stroke="#ffd84d" stroke-width="3.4"');
     for (const [place, dice] of targets) marks += target(place, dice);
-    const free = movable && new Set<Place>(movable);
-    if (free && look.movable === 'dim') {
-      for (const place of [WHITE_BAR, ...Array.from({ length: 24 }, (_, i) => i + 1)]) {
-        // The chosen checker's own point keeps its colour even if it's the last that can move.
-        if (free.has(place)) continue;
-        for (let i = 0; i < count(place); i++) marks += ring(place, i, count(place), 'fill="#072a33" fill-opacity=".5"');
-      }
-    }
-    if (selected === undefined && look.movable !== 'dim') {
-      for (const m of free ?? []) {
-        const [x, y] = this.#at(1, m, count(m) - 1, count(m));
-        marks += look.movable === 'ring' ? `<circle cx="${x}" cy="${y}" r="${R + 0.6}" fill="none" stroke="#ffd84d" stroke-width="2.2"/>` : `<circle cx="${x}" cy="${y}" r="4" fill="#0f7a63"/>`;
-      }
+    if (selected === undefined) {
+      // Not gold, which means chosen.
+      for (const m of movable ?? []) marks += ring(m, count(m) - 1, count(m), 'fill="none" stroke="#3aa0ff" stroke-width="2.8"');
     }
     const seen = new Map<Place, number>();
     for (const g of ghosts) {

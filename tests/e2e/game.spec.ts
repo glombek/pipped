@@ -174,6 +174,20 @@ test('shows how many dice each move takes, and leaves a blot in view', async ({ 
   await expect(page.locator('.surface circle[stroke="#ff9ff3"][fill-opacity="0"]')).toHaveCount(1);
 });
 
+test('rings the checkers that can move, and counts down a double', async ({ page }) => {
+  // With 5-5, only the 13 and 8 points can move.
+  await turnAt(page, START, [5, 5]);
+  const rings = page.locator('.surface circle[stroke="#3aa0ff"]');
+  const dice = page.locator('.surface text.double');
+  await expect(rings).toHaveCount(2);
+  await expect(dice).toHaveText('Double: play it 4 times');
+  await page.locator('[data-place="13"]').click();
+  await expect(rings).toHaveCount(0);
+  await page.locator('[data-place="8"]').click();
+  await expect(dice).toHaveText('Double: 3 moves left');
+  await expect(page.getByText('13/8 played. Three moves left.')).toBeVisible();
+});
+
 test('the dice tumble before anything can be tapped', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await turnAt(page, START, [6, 4]);

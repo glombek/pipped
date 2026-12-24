@@ -38,7 +38,7 @@ export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, h('
 
 /** For every game's help. */
 export const tapping = () =>
-  h('p', {}, 'Tap a checker, then tap where it should go. Yellow places take one die, and pink ones take more, with a dot for each. A double is played four times.');
+  h('p', {}, 'Checkers with a blue ring can move. Tap one, then tap where it should go. Yellow places take one die, and pink ones take more, with a dot for each. A double is played four times.');
 
 export const homeLink = () => h('a', { class: 'quiet', href: './' }, 'Home');
 
