@@ -159,6 +159,10 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .games .status { flex: none; max-width: 84px; padding: 8px 14px; border-radius: 12px; background: var(--cream); color: var(--ground); font-weight: 700; line-height: 1.15; text-align: center; }
 
 .levels { display: grid; gap: 8px; }
+/* Sized to their words, so all four fit the narrowest phone. */
+.lengths button { flex: 1 1 auto; padding-inline: 2px; white-space: nowrap; }
+.tally { margin-top: 8px; color: var(--mint); white-space: nowrap; }
+.tally strong { color: var(--cream); font-size: 20px; line-height: 1; }
 .dice table { width: 100%; border-collapse: collapse; }
 .dice :is(th, td) { padding: 6px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 600; }
 .dice th:first-child { text-align: left; }
@@ -187,6 +191,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   .title .game { font-size: 24px; }
   .bars { gap: 6px; }
   .board { flex-basis: 264px; min-height: 264px; }
+  /* Less picture, so Play is in view. */
+  .art { flex-basis: 110px; min-height: 110px; }
+  [data-screen='start'] .panel { gap: 14px; padding-top: 18px; }
 }
 
 /* A phone on its side: the board fills the screen, with what's needed in a narrow strip at the right. */
@@ -227,6 +234,11 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 }
 @media (orientation: landscape) and (max-height: 330px) {
   [data-screen='play'] .pips { display: none; }
+}
+/* A match's score is worth a line even there. */
+@media (orientation: landscape) and (max-height: 420px) {
+  [data-screen='play'] .title:has(.race) { display: block; }
+  [data-screen='play'] .title:has(.race) .game { display: none; }
 }
 /* iPhones blur the top of installed apps unless something solid, more than 4px tall, is pinned there. */
 .edge { display: none; }

@@ -56,7 +56,7 @@ export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, dra
 export const tapping = () =>
   h('p', {}, 'Checkers with a blue ring can move. Tap one, then tap where it should go. Yellow places take one die, and pink ones take more, with a dot for each. A double is played four times.');
 
-export const header = (name: string, detail: string) =>
+export const header = (name: string, detail: string | Node) =>
   h('header', {}, brand(), h('div', { class: 'title' }, h('span', { class: 'game' }, name), h('span', { class: 'number' }, detail)));
 
 export const button = (text: string, onclick: () => void, kind = 'main') => h('button', { type: 'button', class: kind, onclick }, text);

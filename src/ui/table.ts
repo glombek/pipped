@@ -28,7 +28,7 @@ export class Table {
   /** Once checkers can come off, there's room for them until the end. */
   #tray = false;
 
-  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string) {
+  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string | Node) {
     this.#match = match;
     this.#rolls = rolls;
     this.#brain = brain;
@@ -161,16 +161,21 @@ function turnSteps(match: Match, turn: number): Step[] {
   return (side === 1 ? findPlay(from, match.rolls[turn]!, to) : findPlay(flip(from), match.rolls[turn]!, flip(to))) ?? [];
 }
 
-export function verdict({ winner, points }: Outcome): string {
-  const prize = points === 1 ? '' : points === 2 ? ' a gammon' : ' a backgammon';
-  return winner === 1 ? `You won${prize}!` : `The computer won${prize}`;
+/** What White and Red are called, as they'd start a sentence. */
+export type Names = readonly [white: string, red: string];
+export const YOU_AND_COMPUTER: Names = ['You', 'The computer'];
+
+export function verdict({ winner, points }: Outcome, names = YOU_AND_COMPUTER, what: 'game' | 'match' = 'game'): string {
+  const prize = what === 'match' ? ' the match' : points === 1 ? '' : points === 2 ? ' a gammon' : ' a backgammon';
+  const name = names[winner === 1 ? 0 : 1];
+  return `${name} won${prize}${name === YOU_AND_COMPUTER[1] ? '' : '!'}`;
 }
 
 /** What the margin means, in words. */
-export function margin({ winner, points, pips }: Outcome): string {
+export function margin({ winner, points, pips }: Outcome, names = YOU_AND_COMPUTER): string {
   const gap = `By ${pips} ${pips === 1 ? 'pip' : 'pips'}.`;
   if (points === 1) return gap;
-  const loser = winner === 1 ? 'The computer' : 'You';
+  const loser = names[winner === 1 ? 1 : 0];
   return points === 2
     ? `${gap} ${loser} didn’t bear off a single checker, so it counts double.`
     : `${gap} ${loser} still had a checker in the winner’s home or on the bar, so it counts three times.`;
