@@ -152,6 +152,11 @@ for (const [name, width, height] of [['small', 360, 640], ['tiny', 320, 568], ['
     await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
     const box = (await button(page, 'Confirm move').boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(height);
+    if (width > height) {
+      const board = (await page.locator('.surface').boundingBox())!;
+      expect(board.width).toBeGreaterThan(width * 0.75);
+      expect(board.height).toBeGreaterThan(height * 0.93);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 }
@@ -210,9 +215,9 @@ for (const [width, height] of [[390, 780], [360, 640]] as const) {
   });
 }
 
-test('nothing on the page asks to zoom', async ({ page }) => {
+test('tapping twice never asks to zoom', async ({ page }) => {
   await turnAt(page, START, [6, 4]);
-  const zooming = await page.evaluate(() => [...document.querySelectorAll('body, body *')].filter((el) => getComputedStyle(el).touchAction !== 'pan-x pan-y').length);
+  const zooming = await page.evaluate(() => [...document.querySelectorAll('body, body *')].filter((el) => getComputedStyle(el).touchAction !== 'manipulation').length);
   expect(zooming).toBe(0);
 });
 
@@ -306,4 +311,36 @@ test('the finished board keeps its full width', async ({ page }) => {
   await playOn(page, FREE);
   await expect(page.getByRole('heading', { name: 'You won a gammon!' })).toBeVisible();
   expect((await page.locator('.surface').boundingBox())!.width).toBeGreaterThanOrEqual((await page.locator('.board').boundingBox())!.width - 1);
+});
+
+test('turning the phone mid-move keeps the move, and bearing off works sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await turnAt(page, '.cccbbb............CCCBBB.', [6, 5]);
+  await page.locator('[data-place="6"]').click();
+  await page.setViewportSize({ width: 640, height: 320 });
+  await expect(page.locator('[data-place="6"]')).toHaveAccessibleName(/Selected$/);
+  await page.locator('[data-place="off"]').click();
+  await expect(page.getByText(/^6\/off/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+});
+
+test('two fingers can still pinch', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', baseURL: 'http://localhost:4173/' });
+  await page.clock.install({ time: new Date(LAUNCH_NOON) });
+  await turnAt(page, START, [6, 4]);
+  await page.evaluate(() => {
+    (window as any).held = [];
+    for (const type of ['touchstart', 'touchmove', 'touchend']) addEventListener(type, (e) => (window as any).held.push(e.defaultPrevented));
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  for (let i = 0; i < 2; i++) {
+    await send('touchStart', [{ x: 150, y: 300 }, { x: 170, y: 300 }]);
+    await send('touchMove', [{ x: 120, y: 300 }, { x: 200, y: 300 }]);
+    await send('touchEnd', []);
+  }
+  const held: boolean[] = await page.evaluate(() => (window as any).held);
+  expect(held.length).toBeGreaterThan(3);
+  expect(held).not.toContain(true);
+  await page.close();
 });

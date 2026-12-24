@@ -3,26 +3,37 @@ import type { Dice, Step } from '../core/rules.ts';
 import { checker, die } from './drawings.ts';
 import { buzzing, h, still, wait } from './dom.ts';
 
-const W = 358;
-/** Trays for checkers borne off sit above and below, so the board itself stays as wide as ever. */
-const TRAY = 27;
 const FRAME = 16;
 const SIDE = 10;
-const COL = 26;
 const BAR = 26;
-const R = 12.6;
-const HALF = 6 * COL;
-const BAR_X = SIDE + HALF + BAR / 2;
+/** Upright, trays for checkers borne off sit above and below, so the board itself stays as wide as ever. */
+const TRAY = 27;
+/** Sideways there's width to spare, so they go beside it. */
+const SIDE_TRAY = 30;
+
+/** How the board fills its space. Everything is measured in units that scale with it. */
+interface Shape {
+  /** Sideways, with wide points and the trays at the right. */
+  wide: boolean;
+  W: number;
+  H: number;
+  COL: number;
+  HALF: number;
+  BAR_X: number;
+  R: number;
+}
+const shape = (wide: boolean, W: number, H: number): Shape => {
+  const COL = (W - 2 * SIDE - BAR - (wide ? SIDE_TRAY : 0)) / 12;
+  return { wide, W, H, COL, HALF: 6 * COL, BAR_X: SIDE + 6 * COL + BAR / 2, R: wide ? Math.min(14, COL * 0.49) : 12.6 };
+};
+const UPRIGHT = 358;
+const WIDE_H = 290;
+
 export const MOVE_MS = 280;
 const TUMBLES = 9;
 const TUMBLE_MS = 65;
 
 const svgNS = 'http://www.w3.org/2000/svg';
-const pointX = (n: number): number => {
-  const i = n <= 12 ? 12 - n : n - 13;
-  return SIDE + i * COL + (i > 5 ? BAR : 0) + COL / 2;
-};
-
 /** Everywhere is numbered from White's side. `off` is separate because 0 is Red's bar. */
 type Place = number | 'off';
 interface Piece {
@@ -57,7 +68,7 @@ export class Board {
   #buttons = new Map<Place, HTMLButtonElement>();
   #ticks = new Map<Place, HTMLInputElement>();
   #all: Piece[] = [];
-  #height = 472;
+  #shape = shape(false, UPRIGHT, 472);
   #tray = false;
   #choices: Choices = { actions: new Map() };
   /** Changes with every roll, so an earlier one stops tumbling. */
@@ -78,7 +89,6 @@ export class Board {
     });
     this.#surface = h('div', { class: 'surface' }, this.#svg, ...buttons, ...this.#ticks.values());
     this.el = h('div', { class: 'board', role: 'group', 'aria-label': 'Board' }, this.#summary, this.#surface);
-    // The board keeps its full width and gives up height on short screens.
     new ResizeObserver(([entry]) => {
       this.#room = entry!.contentRect;
       this.#fit();
@@ -89,18 +99,22 @@ export class Board {
   #fit(): void {
     const { width, height } = this.#room ?? { width: 0, height: 0 };
     if (!width || !height) return;
-    const wanted = Math.round(Math.min(472, Math.max(290, (height / width) * W - this.#extra)));
-    if (wanted !== this.#height) {
-      this.#height = wanted;
+    const across = Math.min(660, Math.round((width / height) * WIDE_H));
+    // Upright, the board keeps its full width and gives up height on short screens.
+    const upright = Math.round(Math.min(472, Math.max(290, (height / width) * UPRIGHT - (this.#tray ? 2 * TRAY : 0))));
+    const next = across >= 350 ? shape(true, across, WIDE_H) : shape(false, UPRIGHT, upright);
+    if (next.wide !== this.#shape.wide || next.W !== this.#shape.W || next.H !== this.#shape.H) {
+      this.#shape = next;
       this.#draw();
     }
-    this.#surface.style.aspectRatio = `${W} / ${wanted + this.#extra}`;
-    this.#surface.style.width = `${Math.min(width, (height * W) / (wanted + this.#extra))}px`;
+    const tall = next.H + this.#extra;
+    this.#surface.style.aspectRatio = `${next.W} / ${tall}`;
+    this.#surface.style.width = `${Math.min(width, (height * next.W) / tall)}px`;
   }
 
   /** Height taken by both trays. */
   get #extra(): number {
-    return this.#tray ? 2 * TRAY : 0;
+    return this.#tray && !this.#shape.wide ? 2 * TRAY : 0;
   }
 
   /** Shows a position at once. `tray` makes room for checkers borne off. */
@@ -204,8 +218,21 @@ export class Board {
     piece.el.getBoundingClientRect();
   }
 
+  #x(point: number): number {
+    const { COL } = this.#shape;
+    const i = point <= 12 ? 12 - point : point - 13;
+    return SIDE + i * COL + (i > 5 ? BAR : 0) + COL / 2;
+  }
+
+  /** The middle of the half where a side's dice land. */
+  #diceX(side: Side): number {
+    const { HALF } = this.#shape;
+    return SIDE + (side === 1 ? HALF + BAR : 0) + HALF / 2;
+  }
+
   #at(side: Side, place: Place, i: number, count: number): [number, number] {
-    const H = this.#height;
+    const { H, W, R, HALF, BAR_X, wide } = this.#shape;
+    if (place === 'off' && wide) return [W - SIDE_TRAY / 2 - 2, side === 1 ? H - FRAME - 5 - i * 7.9 : FRAME + 5 + i * 7.9];
     if (place === 'off') return [SIDE + HALF + BAR + 9 + i * 9.8, side === 1 ? H + TRAY / 2 : -TRAY / 2];
     if (place === WHITE_BAR || place === 0) {
       const away = 34 + i * Math.min(2 * R, (H / 2 - 70) / Math.max(1, count - 1));
@@ -214,10 +241,11 @@ export class Board {
     const room = H / 2 - FRAME - 30;
     const gap = Math.min(2 * R, (room - 2 * R) / Math.max(1, count - 1));
     const depth = FRAME + R + 0.6 + i * gap;
-    return [pointX(place), place <= 12 ? H - depth : depth];
+    return [this.#x(place), place <= 12 ? H - depth : depth];
   }
 
   #layout(): void {
+    const { R, wide } = this.#shape;
     const counts = new Map<string, number>();
     for (const p of this.#all) counts.set(p.side + ':' + p.place, (counts.get(p.side + ':' + p.place) ?? 0) + 1);
     const placed = new Map<string, number>();
@@ -227,27 +255,31 @@ export class Board {
       placed.set(key, i + 1);
       const [x, y] = this.#at(p.side, p.place, i, counts.get(key)!);
       p.el.style.transform = `translate(${x}px, ${y}px)`;
-      const shape = p.place === 'off' ? 'off' : 'flat';
-      if (p.el.dataset.shape !== shape) {
-        p.el.dataset.shape = shape;
+      const look = p.place === 'off' ? (wide ? 'side' : 'off') : `flat${R}`;
+      if (p.el.dataset.shape !== look) {
+        p.el.dataset.shape = look;
         const [fill, edge] = p.side === 1 ? ['#f3ecdd', '#8d8471'] : ['#e0392c', '#7d150e'];
-        p.el.innerHTML = shape === 'off' ? `<rect x="-4" y="-9" width="8" height="18" rx="2" fill="${fill}" stroke="${edge}"/>` : checker(p.side, R);
+        p.el.innerHTML = look === 'off' ? `<rect x="-4" y="-9" width="8" height="18" rx="2" fill="${fill}" stroke="${edge}"/>`
+          : look === 'side' ? `<rect x="-10" y="-3.4" width="20" height="6.8" rx="2" fill="${fill}" stroke="${edge}"/>`
+          : checker(p.side, R);
       }
     }
   }
 
   #draw(): void {
-    const H = this.#height;
+    const { H, W, COL, HALF, BAR_X, wide } = this.#shape;
     this.#svg.setAttribute('viewBox', `0 ${-this.#extra / 2} ${W} ${H + this.#extra}`);
     const L = H / 2 - FRAME - 24;
     let back = `<rect y="${-this.#extra / 2}" width="${W}" height="${H + this.#extra}" rx="14" fill="#072a33"/>`;
     for (const x of [SIDE, SIDE + HALF + BAR]) back += `<rect x="${x}" y="${FRAME}" width="${HALF}" height="${H - 2 * FRAME}" fill="#125461"/>`;
     back += `<rect x="${BAR_X - 1}" y="8" width="2" height="${H - 16}" fill="#3d7f8a"/>`;
-    if (this.#tray) {
+    if (wide) {
+      for (const y of [FRAME, H / 2 + 6]) back += `<rect x="${W - SIDE_TRAY + 1}" y="${y}" width="24" height="${H / 2 - FRAME - 6}" rx="4" fill="#0b3c47"/>`;
+    } else if (this.#tray) {
       for (const y of [5 - TRAY, H]) back += `<rect x="${SIDE + HALF + BAR}" y="${y}" width="${HALF}" height="${TRAY - 5}" rx="4" fill="#0b3c47"/>`;
     }
     for (let n = 1; n <= 24; n++) {
-      const x = pointX(n);
+      const x = this.#x(n);
       const low = n <= 12;
       const base = low ? H - FRAME : FRAME;
       const tip = low ? base - L : base + L;
@@ -262,7 +294,7 @@ export class Board {
     this.#pieces.classList.remove('jump');
     for (const [place, button] of this.#buttons) {
       const [x, y, w, tall] =
-        place === 'off' ? [SIDE + HALF + BAR, H - FRAME, HALF, FRAME + TRAY] : place === WHITE_BAR ? [BAR_X - BAR / 2, 0, BAR, H] : [pointX(place) - COL / 2, place <= 12 ? H / 2 : 0, COL, H / 2];
+        place === 'off' ? (wide ? [W - SIDE_TRAY - 3, H / 2, SIDE_TRAY + 3, H / 2] : [SIDE + HALF + BAR, H - FRAME, HALF, FRAME + TRAY]) : place === WHITE_BAR ? [BAR_X - BAR / 2, 0, BAR, H] : [this.#x(place) - COL / 2, place <= 12 ? H / 2 : 0, COL, H / 2];
       const full = H + this.#extra;
       for (const el of [button, this.#ticks.get(place)]) {
         if (!el) continue;
@@ -282,8 +314,8 @@ export class Board {
 
   /** One of a pair of dice, in the middle of the half where that side's dice land. */
   #die(n: number, i: number, side: Side, transform = ''): string {
-    const x = SIDE + (side === 1 ? HALF + BAR : 0) + HALF / 2 + (i ? 23 : -23);
-    return `<g transform="translate(${x} ${this.#height / 2}) ${transform}">${die(n, 40, -20, -20, side)}</g>`;
+    const x = this.#diceX(side) + (i ? 23 : -23);
+    return `<g transform="translate(${x} ${this.#shape.H / 2}) ${transform}">${die(n, 40, -20, -20, side)}</g>`;
   }
 
   #drawDice(): void {
@@ -296,12 +328,12 @@ export class Board {
       return;
     }
     const n = dice[0];
-    const x = SIDE + (side === 1 ? HALF + BAR : 0) + HALF / 2;
-    const label = (text: string) => `<text class="double" x="${x}" y="${this.#height / 2 + 36}">${text}</text>`;
+    const x = this.#diceX(side);
+    const label = (text: string) => `<text class="double" x="${x}" y="${this.#shape.H / 2 + 36}">${text}</text>`;
     const count = left.length;
     this.#dice.innerHTML = [0, 1, 2, 3].map((i) => {
       const dx = x - 73 + i * 38;
-      const y = this.#height / 2 - 16;
+      const y = this.#shape.H / 2 - 16;
       if (i < 2) return `<g opacity="${count > i ? 1 : FADED}">${die(n, 32, dx, y, side)}</g>`;
       // Nobody rolled the other two, so they're ghosts. They're used up first, leaving their outlines.
       const face = count > i ? `<g opacity=".5">${die(n, 32, dx, y, side)}</g>` : '';
@@ -312,6 +344,7 @@ export class Board {
   #drawMarks(): void {
     const { selected, targets = new Map<Place, number>(), movable, ghosts = [], arrivals = [] } = this.#choices;
     const count = (place: Place) => this.#all.filter((p) => p.side === 1 && p.place === place).length;
+    const { R } = this.#shape;
     const ring = (place: Place, i: number, total: number, style: string) => {
       const [x, y] = this.#at(1, place, i, total);
       return `<circle cx="${x}" cy="${y}" r="${place === 'off' ? 10 : R}" ${style}/>`;

@@ -35,7 +35,7 @@ export abstract class Shell {
 export const percent = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;
 
 /** At the top of every screen, and the way back to the list of games. */
-export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, draw.backIcon(), h('strong', {}, 'Pipped'), ' daily backgammon'));
+export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, draw.backIcon(), h('strong', {}, 'Pipped'), h('span', {}, 'daily backgammon')));
 
 /** For every game's help. */
 export const tapping = () =>

@@ -20,7 +20,7 @@ const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 's
   <head>
     <meta charset="utf-8" />
     {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={policy} />}
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#0b3c47" />
@@ -38,6 +38,7 @@ const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 's
     <slot name="head" />
   </head>
   <body>
+    <div class="edge" aria-hidden="true"></div>
     <slot />
   </body>
 </html>
