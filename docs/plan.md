@@ -122,9 +122,10 @@ For each decision, `loss = best equity - chosen equity`.
 |---|---|---|
 | up to 0.02 | ⚪ | Best, or as good as |
 | up to 0.08 | ⭕ | Small mistake |
-| more | 🔴 | Big mistake |
+| up to 0.15 | 🔴 | Blunder |
+| more | 🛑 | Big blunder |
 
-The circles stand for red and white checkers, and the red fills in as moves get worse: none, ring, solid. Use the emoji U+26AA, U+2B55 and U+1F534. Show a key on the results screen and check in the prototype that friends understand it unprompted. In the app, draw the same three shapes as SVG with text labels. Check the shared text in WhatsApp and iMessage on iPhone and Android, in light and dark mode. Keep the symbols in the scoring config so they're easy to change.
+The circles stand for red and white checkers, and the red fills in as moves get worse: none, ring, solid, then a stop sign. "Blunder" starts at 0.08, where players and analysis programs usually put it. The owner chose the four marks and their names after playing #1. Use the emoji U+26AA, U+2B55, U+1F534 and U+1F6D1. Show a key on the results screen and check in the prototype that friends understand it unprompted. In the app, draw the same four shapes as SVG with text labels. Check the shared text in WhatsApp and iMessage on iPhone and Android, in light and dark mode. Keep the symbols in the scoring config so they're easy to change.
 
 Points per decision: full marks at a loss of 0.02 or less, falling in a straight line to 0 at 0.25. The total is the average, scaled to 100. A round with any mistake is capped at 99, so 100 always means no mistakes. Keep these numbers in one config file, and store a scoring version with each result.
 
@@ -133,7 +134,7 @@ Points per decision: full marks at a loss of 0.02 or less, falling in a straight
 ```
 Pipped: On a roll #42
 87/100
-⚪⚪⭕⚪🔴⚪⚪⭕
+⚪⚪⭕⚪🛑⚪⚪⭕
 https://pipped.joe.gl/on-a-roll?c=42#<result>
 ```
 

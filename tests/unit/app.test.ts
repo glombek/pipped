@@ -14,7 +14,7 @@ const SAMPLE = [0, 10, 50, 0, 170, 20, 0, 80];
 
 describe('scoring', () => {
   test('marks and points at the edges', () => {
-    expect([0, 20, 21, 80, 81].map(markFor)).toEqual(['best', 'best', 'small', 'small', 'big']);
+    expect([0, 20, 21, 80, 81, 150, 151].map(markFor)).toEqual(['best', 'best', 'small', 'small', 'blunder', 'blunder', 'big']);
     expect([0, 20, 135, 250, 999].map(pointsFor)).toEqual([100, 100, 50, 0, 0]);
   });
   test('the example in the plan', () => expect(totalScore(SAMPLE)).toBe(87));
@@ -55,11 +55,16 @@ describe('sharing', () => {
       [
         'Pipped: On a roll #42',
         '87/100',
-        '⚪⚪⭕⚪🔴⚪⚪⭕',
+        '⚪⚪⭕⚪🛑⚪⚪⭕',
         'https://pipped.joe.gl/on-a-roll?c=42#1.1.000a1e004q0k0028.Joe',
       ].join('\n'),
     );
     expect(shareText(1, { losses: Array(8).fill(0), name: '' }, 'x')).toContain('100/100 I’m on a roll!\n⚪⚪⚪⚪⚪⚪⚪⚪');
+  });
+  test('links made before blunders were split still open, with the new marks', () => {
+    const { losses } = decodeResult('#1.1.mq3t34007f000s00.Joe')!;
+    expect(totalScore(losses)).toBe(63);
+    expect(shareText(1, { losses, name: '' }, 'x').split('\n')[2]).toBe('🛑🔴🔴⚪🛑⚪⭕⚪');
   });
   test('results round trip', () => {
     for (const name of ['', 'Priya', 'Zoë & Søren', '名前', '<img src=x>', 'a.b#c?d%']) {
@@ -128,7 +133,10 @@ describe('challenge files', () => {
     for (const [i, decision] of challenge.decisions.entries()) {
       const legal = [...new Turn(decision.position, decision.dice).results().keys()].sort();
       expect(decision.outcomes.map((o) => o.position).sort()).toEqual(legal);
-      expect(grade(decision, decision.outcomes[0]!.position)).toMatchObject({ loss: 0, mark: 'best' });
+      expect(grade(decision, decision.outcomes[0]!.position)).toMatchObject({ loss: 0, mark: 'best', rank: 1 });
+      const ranks = decision.outcomes.map((o) => grade(decision, o.position).rank);
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+      expect(ranks.at(-1)).toBeLessThanOrEqual(ranks.length);
       if (i < 7) expect(encode(decision.reply!.position)).toBe(encode(challenge.decisions[i + 1]!.position));
       expect(decode(encode(decision.position))).toEqual(decision.position);
     }

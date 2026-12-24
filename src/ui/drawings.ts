@@ -33,7 +33,9 @@ export function smallDice([a, b]: Dice): SVGSVGElement {
 const SHAPES: Record<Mark, string> = {
   best: '<circle cx="12" cy="12" r="10" fill="#fdfaf3"/>',
   small: '<circle cx="12" cy="12" r="8.2" fill="none" stroke="#ff5a48" stroke-width="3.8"/>',
-  big: '<circle cx="12" cy="12" r="10" fill="#ff5a48"/>',
+  blunder: '<circle cx="12" cy="12" r="10" fill="#ff5a48"/>',
+  // A stop sign. The bar keeps it distinct from the plain circle at small sizes.
+  big: '<path d="M7.5 1h9L23 7.5v9L16.5 23h-9L1 16.5v-9z" fill="#ff5a48"/><rect x="5.5" y="9.7" width="13" height="4.6" rx="1" fill="#fdfaf3"/>',
 };
 
 export function mark(kind: Mark): SVGSVGElement {

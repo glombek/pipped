@@ -15,6 +15,10 @@ type Place = number | 'off';
 const percent = (thousandths: number) => `${(thousandths / 10).toFixed(1)}%`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
+const ENDINGS: Record<string, string> = { one: 'st', two: 'nd', few: 'rd' };
+const ordinal = (n: number) => `${n}${ENDINGS[ordinals.select(n)] ?? 'th'}`;
+
 export class App {
   #root: HTMLElement;
   #page: string;
@@ -154,7 +158,7 @@ export class App {
   }
 
   #help(number: number): void {
-    const { bestUpTo, smallUpTo, marks } = SCORING;
+    const { bestUpTo, smallUpTo, blunderUpTo, marks } = SCORING;
     const row = (kind: Mark, detail: string) =>
       h('li', {}, draw.mark(kind), h('div', {}, h('strong', {}, marks[kind].label), h('span', {}, detail)));
     this.#show(
@@ -166,6 +170,7 @@ export class App {
       h('ul', { class: 'key' },
         row('best', `Or as good as: within ${bestUpTo / 1000} points a game`),
         row('small', `Costs up to ${smallUpTo / 1000} points a game`),
+        row('blunder', `Costs up to ${blunderUpTo / 1000} points a game`),
         row('big', 'Costs more than that')),
       h('p', { class: 'fine' }, 'Moves are judged by the wildbg engine, which plays each position out thousands of times. The rolls are picked so that every turn is a real decision, so they aren’t a fair sample of dice.'),
       h('p', { class: 'fine' }, 'Results stay on this device. Browsers can clear them, and adding Pipped to your home screen makes that less likely.'),
@@ -325,7 +330,7 @@ export class App {
       });
       const title = h('h1', { tabindex: '-1' }, same ? 'Best move' : graded.mark === 'best' ? 'As good as the best' : SCORING.marks[graded.mark].label);
       top.replaceChildren(this.#progress(saved.losses, number));
-      panel.replaceChildren(...this.#verdict(graded, title), next);
+      panel.replaceChildren(...this.#verdict(graded, decision.outcomes.length, title), next);
       title.focus({ preventScroll: true });
       board.choose({ actions: new Map() });
       board.dice(decision.dice);
@@ -372,8 +377,8 @@ export class App {
     ask();
   }
 
-  #verdict(graded: Grade, title: HTMLElement): HTMLElement[] {
-    const { chosen, best, mark } = graded;
+  #verdict(graded: Grade, moves: number, title: HTMLElement): HTMLElement[] {
+    const { chosen, best, mark, rank } = graded;
     const drop = best.win - chosen.win;
     const detail =
       chosen === best
@@ -383,13 +388,14 @@ export class App {
           : drop > 0
             ? `Win chance drops ${(drop / 10).toFixed(1)} points`
             : 'Too close to call';
+    const ranked = rank > 1 && `Ranked ${ordinal(rank)} of ${moves} moves`;
     const bar = (label: string, steps: Step[], win: number, kind: string) => {
       const fill = h('div', { class: `fill ${kind}` });
       fill.style.width = percent(win);
       return h('div', {}, h('p', { class: 'bar-label' }, h('span', {}, `${label} `, h('strong', {}, notation(steps))), h('strong', {}, percent(win))), h('div', { class: 'bar' }, fill));
     };
     return [
-      h('div', { class: 'verdict' }, draw.mark(mark), h('div', {}, title, h('p', {}, detail))),
+      h('div', { class: 'verdict' }, draw.mark(mark), h('div', {}, title, h('p', {}, detail), ranked && h('p', {}, ranked))),
       h('div', { class: 'bars' },
         chosen !== best && bar('You played', graded.chosenSteps, chosen.win, mark),
         bar(chosen === best ? 'You played' : 'Best was', graded.bestSteps, best.win, 'best')),
@@ -432,6 +438,7 @@ export class App {
       h('ol', { class: 'rows' }, ...rows),
       h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
       this.#sharing(saved, 'Share result'),
+      this.#button('What the marks mean', () => this.#help(saved.number), 'quiet'),
       this.#button('All challenges', () => this.#history(), 'quiet'),
     );
   }
@@ -533,7 +540,7 @@ export class App {
       board.el,
       h('div', { class: 'below' },
         h('div', { class: 'tabs', role: 'group', 'aria-label': 'Show on the board' }, ...tabs),
-        ...this.#verdict(graded, h('h1', {}, SCORING.marks[graded.mark].label)),
+        ...this.#verdict(graded, decision.outcomes.length, h('h1', {}, SCORING.marks[graded.mark].label)),
         h('div', { class: 'pair' }, previous, following),
         this.#button('Back to your result', () => this.#results(saved, true), 'quiet')),
     );

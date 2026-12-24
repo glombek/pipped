@@ -70,6 +70,8 @@ export interface Grade {
   loss: number;
   points: number;
   mark: Mark;
+  /** 1 for the best. Moves worth the same share a rank. */
+  rank: number;
   chosen: Outcome;
   best: Outcome;
   chosenSteps: Step[];
@@ -86,6 +88,7 @@ export function grade(decision: Decision, position: string): Grade {
     loss,
     points: pointsFor(loss),
     mark: markFor(loss),
+    rank: 1 + decision.outcomes.filter((o) => o.equity > chosen.equity).length,
     chosen,
     best,
     chosenSteps: play(chosen),

@@ -1,21 +1,27 @@
-/** Everything to tune after playtesting. Bump `version` when any number changes. */
+/** Everything to tune after playtesting. Bump `version` when the points change. Marks are
+ * worked out from the losses whenever they're shown, so changing those doesn't need it. */
 export const SCORING = {
   version: 1,
   /** Losses are in thousandths of a point of equity. */
   bestUpTo: 20,
   smallUpTo: 80,
+  /** From here to the line above is what players and analysis programs call a blunder. */
+  blunderUpTo: 150,
   zeroFrom: 250,
   marks: {
     best: { emoji: '⚪', label: 'Best' },
     small: { emoji: '⭕', label: 'Small mistake' },
-    big: { emoji: '🔴', label: 'Big mistake' },
+    blunder: { emoji: '🔴', label: 'Blunder' },
+    big: { emoji: '🛑', label: 'Big blunder' },
   },
 } as const;
 
 export type Mark = keyof typeof SCORING.marks;
 
 export function markFor(loss: number): Mark {
-  return loss <= SCORING.bestUpTo ? 'best' : loss <= SCORING.smallUpTo ? 'small' : 'big';
+  if (loss <= SCORING.bestUpTo) return 'best';
+  if (loss <= SCORING.smallUpTo) return 'small';
+  return loss <= SCORING.blunderUpTo ? 'blunder' : 'big';
 }
 
 function exactPoints(loss: number): number {

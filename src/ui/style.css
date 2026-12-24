@@ -136,6 +136,7 @@ textarea { margin-top: 6px; }
   .head, .below, .top, #app[data-screen] { gap: 7px; }
   .title .game { font-size: 24px; }
   .bars { gap: 6px; }
+  .board { flex-basis: 264px; min-height: 264px; }
 }
 
 /* A phone on its side: board on the left, everything else on the right. */
@@ -145,6 +146,8 @@ textarea { margin-top: 6px; }
   .board { grid-area: 1 / 1 / 3 / 2; height: calc(100dvh - 30px); max-height: none; min-height: 0; }
   .head { grid-area: 1 / 2; }
   .below { grid-area: 2 / 2; }
+  .verdict p { font-size: 15px; line-height: 1.25; }
+  .head, .below, .top, .bars { gap: 6px; }
   #app:is([data-screen='start'], [data-screen='perfect'], [data-screen='versus']) { flex-direction: row; }
   .art { flex: 1 1 40%; height: 100dvh; max-height: none; position: sticky; top: 0; }
   .panel { flex: 1 1 60%; justify-content: center; }

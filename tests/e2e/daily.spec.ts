@@ -41,9 +41,10 @@ test('mistakes, then sharing, then looking back', async ({ page }) => {
   await button(page, 'Share result').click();
   await expect(page.getByText('Copied. Paste it to a friend.')).toBeVisible();
   const text: string = await page.evaluate(() => (window as any).copied);
-  expect(text).toMatch(/^Pipped: On a roll #1\n\d+\/100\n🔴⚪{7}\nhttp:\/\/localhost:4173\/on-a-roll\?c=1#1\.1\.[0-9a-z]{16}\.Joe$/u);
+  expect(text).toMatch(/^Pipped: On a roll #1\n\d+\/100\n🛑⚪{7}\nhttp:\/\/localhost:4173\/on-a-roll\?c=1#1\.1\.[0-9a-z]{16}\.Joe$/u);
   await page.locator('.rows .row').first().click();
-  await expect(heading(page, 'Big mistake')).toBeVisible();
+  await expect(heading(page, 'Big blunder')).toBeVisible();
+  await expect(page.getByText(/^Ranked \d+(st|nd|rd|th) of \d+ moves$/)).toBeVisible();
   await expect(button(page, 'Best move')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Next').click();
   await expect(heading(page, 'Best')).toBeVisible();
@@ -142,7 +143,7 @@ test('works from the keyboard', async ({ page }) => {
   await expect(button(page, 'Undo')).toBeEnabled();
 });
 
-for (const [name, width, height] of [['small', 360, 560], ['tall', 390, 844], ['sideways', 740, 360], ['desktop', 1280, 800]] as const) {
+for (const [name, width, height] of [['tiny', 360, 560], ['small', 360, 640], ['tall', 390, 844], ['sideways', 740, 360], ['desktop', 1280, 800]] as const) {
   test(`fits a ${name} screen`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -161,6 +162,10 @@ for (const [name, width, height] of [['small', 360, 560], ['tall', 390, 844], ['
     const first = challenge(1).decisions[0]!;
     await playMove(page, first, first.outcomes.at(-1)!.position);
     await expect(button(page, 'Continue from the best move')).toBeVisible();
+    if (height >= 600 || width > height) {
+      const next = (await button(page, 'Continue from the best move').boundingBox())!;
+      expect(next.y + next.height).toBeLessThanOrEqual(height);
+    }
     expect(await sideways()).toBeLessThanOrEqual(0);
   });
 }
