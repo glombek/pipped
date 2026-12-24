@@ -84,15 +84,17 @@ export class Table {
       this.#answer = answer;
       if (!stuck) {
         this.#tray ||= [...ways.values()].some((steps) => steps.some((s) => s.to === OFF));
-        this.#mover.ask({ position: at, dice }, this.#tray, opening.trimEnd().replace(/[^.]$/, '$&.'));
+        this.#mover.ask({ position: at, dice }, this.#tray, opening.trimEnd().replace(/[^.]$/, '$&.'), undefined, true);
         return;
       }
       board.set(at, this.#tray);
       board.choose({ actions: new Map() });
-      board.dice(dice);
       this.#mover.stop(at);
-      say.textContent = `${opening}, but can’t move.`;
-      this.#panel.replaceChildren(this.#mover.controls[0]!, button('Carry on', () => answer(encode(at))));
+      say.textContent = '';
+      void board.roll(dice).then(() => {
+        say.textContent = `${opening}, but can’t move.`;
+        this.#panel.replaceChildren(this.#mover.controls[0]!, button('Carry on', () => answer(encode(at))));
+      });
     });
   }
 
@@ -100,12 +102,16 @@ export class Table {
     const { board, say } = this.#mover;
     board.set(at, this.#tray);
     board.choose({ actions: new Map() });
-    board.dice(dice, undefined, -1);
     this.#mover.stop(at);
-    say.textContent = turn === 0 ? news : `Computer rolled ${said(dice)}.`;
+    say.textContent = '';
+    const seen = async () => {
+      await board.roll(dice, -1);
+      say.textContent = turn === 0 ? news : `Computer rolled ${said(dice)}.`;
+      await wait(turn === 0 ? 2 * PAUSE : PAUSE);
+    };
     const [end] = await Promise.all([
       this.#brain.choose(encode(flip(at)), dice, this.#match.level, this.#rolls.chance(turn)),
-      wait(turn === 0 ? 2 * PAUSE : PAUSE),
+      seen(),
     ]);
     const steps = ways.get(end);
     if (!steps) throw new Error('The computer tried an illegal move');

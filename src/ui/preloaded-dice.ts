@@ -8,7 +8,7 @@ import { begin, outcome, position, readMatch, type Match, type Outcome } from '.
 import { Daily } from './daily.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
-import { homeLink, brand, button, deviceStorage, header, sharing } from './shell.ts';
+import { homeLink, brand, button, deviceStorage, header, sharing, tapping } from './shell.ts';
 import { Table, finished, margin, verdict } from './table.ts';
 
 export const matchKey = (number: number): string => `pipped:${GAME.type}:${number}`;
@@ -69,6 +69,7 @@ export class PreloadedDice extends Daily {
       brand(),
       h('h1', {}, 'How it works'),
       h('p', {}, 'You play White, moving from the 24 point down to 1 and then off the board. The first to bear off all 15 checkers wins.'),
+      tapping(),
       h('p', {}, 'The day’s dice are rolled in advance, fairly, for you and for the computer. Everyone gets the same ones. Your tenth roll is the same as everyone else’s tenth. What changes is where the checkers are when it comes.'),
       h('p', {}, 'If the loser hasn’t borne off a checker it’s a gammon, worth double. If they also still have one on the bar or in the winner’s home, it’s a backgammon, worth three times. Between friends, the better result wins, then the bigger lead in pips.'),
       h('p', { class: 'fine' }, 'The computer plays at the Medium level of Free play. It never knows the rolls to come. It uses wildbg’s neural networks, on your device.'),

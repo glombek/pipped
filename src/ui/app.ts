@@ -13,7 +13,7 @@ import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
 import { Daily } from './daily.ts';
-import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing } from './shell.ts';
+import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -78,7 +78,8 @@ export class App extends Daily {
       'text',
       brand(),
       h('h1', {}, 'How it works'),
-      h('p', {}, 'You play White, moving from the 24 point down to 1 and then off the board. Tap a checker, then tap where it should go. Undo as often as you like before you confirm.'),
+      h('p', {}, 'You play White, moving from the 24 point down to 1 and then off the board. Undo as often as you like before you confirm.'),
+      tapping(),
       h('p', {}, 'After each decision you see the best move, and the game carries on from there whatever you played. So everyone faces the same eight positions.'),
       marksKey(),
       h('p', { class: 'fine' }, 'Moves are judged by the wildbg engine, which plays each position out thousands of times. The rolls are picked so that every turn is a real decision, so they aren’t a fair sample of dice.'),
@@ -121,7 +122,7 @@ export class App extends Daily {
       decision = challenge.decisions[number]!;
       top.replaceChildren(this.#progress(saved.losses, number), h('div', { class: 'prompt' }, heading('Find White’s best move'), say));
       panel.replaceChildren(...mover.controls);
-      mover.ask(decision, needsTray(decision), `${note}You rolled ${decision.dice.join('-')}.`);
+      mover.ask(decision, needsTray(decision), `${note}You rolled ${decision.dice.join('-')}.`, undefined, true);
     };
 
     const answer = (position: string) => {
@@ -167,11 +168,14 @@ export class App extends Daily {
       board.set(best, needsTray(decision));
       board.choose({ actions: new Map() });
       const { dice, steps, position } = answer!;
+      const title = heading('Computer rolls');
       say.textContent = '';
-      top.replaceChildren(this.#progress(saved.losses, number + 1), h('div', { class: 'prompt' }, heading(`Computer rolls ${dice.join('-')}`), say));
+      top.replaceChildren(this.#progress(saved.losses, number + 1), h('div', { class: 'prompt' }, title, say));
       mover.stop(best);
       panel.replaceChildren(...mover.controls);
-      board.dice(dice, dice[0] === dice[1] ? Array<number>(4).fill(dice[0]) : dice, -1);
+      await board.roll(dice, -1);
+      if (gone()) return;
+      title.textContent = `Computer rolls ${dice.join('-')}`;
       await wait(700);
       if (gone()) return;
       await board.play(steps, -1);

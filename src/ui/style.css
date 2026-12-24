@@ -11,7 +11,8 @@
   --gold: #ffd84d;
   color-scheme: dark;
 }
-* { box-sizing: border-box; min-width: 0; }
+/* Pinching still zooms, but tapping twice quickly doesn't. */
+* { box-sizing: border-box; min-width: 0; touch-action: manipulation; }
 html { height: 100%; background: var(--ground); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
@@ -26,7 +27,7 @@ h1:focus { outline: none; }
 strong { font-weight: 700; }
 a { color: var(--mint); }
 ul, ol { list-style: none; }
-button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -76,9 +77,14 @@ button:disabled { cursor: default; }
 .surface text { font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--mint); }
 .checker { transition: transform .28s cubic-bezier(.3, .7, .3, 1); }
 .jump .checker { transition: none; }
+.surface text.double { font-size: 13px; fill: var(--cream); stroke: var(--ground); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.surface text.times { font-size: 15px; font-weight: 800; fill: var(--deep); }
+.tick { position: absolute; margin: 0; opacity: 0; cursor: pointer; }
+.tick:disabled { pointer-events: none; }
 .place { position: absolute; padding: 0; border-radius: 6px; }
 .place:focus-visible { outline-offset: -2px; }
 .say { min-height: 1.4em; color: #cfe6e3; }
+.waiting { opacity: 0; }
 .pips { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; color: #cfe6e3; }
 .verdict { display: flex; align-items: center; gap: 12px; }
 .verdict .mark { width: 40px; height: 40px; }

@@ -13,7 +13,7 @@ import { Daily } from './daily.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
-import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing } from './shell.ts';
+import { homeLink, brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
 
 const WORDS = ['No', 'One', 'Two', 'Three'];
 
@@ -64,6 +64,7 @@ export class Blot extends Daily {
       brand(),
       h('h1', {}, 'How it works'),
       h('p', {}, 'A blot is a checker on its own, where it can be hit. Should you hit theirs, save yours, or leave one out on purpose? Find White’s best move.'),
+      tapping(),
       h('p', {}, 'You get three tries. After a wrong one you see how much it would cost, but not why, and the board goes back to where it was. The fewer tries, the better.'),
       h('p', {}, 'Winning most often isn’t everything. A gammon, where the loser hasn’t borne off a single checker, counts double.'),
       marksKey(),

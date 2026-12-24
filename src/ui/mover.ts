@@ -34,8 +34,8 @@ export class Mover {
     this.controls = [this.#status, h('div', { class: 'pair' }, this.#undo, this.#confirm)];
   }
 
-  /** `tray` makes room for borne-off checkers. `refuse` can turn down a finished move, saying why. */
-  ask({ position, dice }: { position: Position; dice: Dice }, tray: boolean, opening: string, refuse: (position: string) => string | undefined = () => undefined): void {
+  /** `tray` makes room for borne-off checkers. `refuse` can turn down a finished move, saying why. `roll` shows the dice being thrown. */
+  ask({ position, dice }: { position: Position; dice: Dice }, tray: boolean, opening: string, refuse: (position: string) => string | undefined = () => undefined, roll = false): void {
     this.#asked++;
     this.#dice = dice;
     this.#opening = opening;
@@ -44,7 +44,13 @@ export class Mover {
     this.#selected = undefined;
     this.#still = true;
     this.board.set(position, tray);
-    this.#refresh();
+    if (!roll) return this.#refresh();
+    // Already there for screen readers and to hold its space, but out of sight until the dice land.
+    this.say.textContent = opening;
+    this.say.classList.add('waiting');
+    this.#undo.disabled = this.#confirm.disabled = true;
+    this.#status.replaceChildren(pips(position));
+    void this.#animate(() => this.board.roll(dice)).then(() => this.say.classList.remove('waiting'));
   }
 
   /** Takes no more taps until the next question. */
@@ -66,18 +72,20 @@ export class Mover {
     this.#selected = selected;
     const destinations = selected === undefined ? new Map<number, Step[]>() : turn.destinations(selected);
     const actions: Choices['actions'] = new Map(starts.map((s) => [s, s === selected ? 'Selected' : 'Select']));
-    const targets = [...destinations.keys()].map((to): Place => (to === OFF ? 'off' : to));
-    for (const t of targets) actions.set(t, 'Move here');
-    this.board.choose({ actions, selected, targets });
+    const targets = new Map([...destinations].map(([to, path]): [Place, number] => [to === OFF ? 'off' : to, path.length]));
+    for (const [t, dice] of targets) actions.set(t, dice === 1 ? 'Move here' : `Move here, using ${dice} dice`);
+    this.board.choose({ actions, selected, targets, movable: turn.complete ? undefined : starts });
     this.board.dice(this.#dice, turn.remaining);
 
     const done = turn.complete;
     const refused = done ? this.#refuse(encode(turn.position)) : undefined;
-    const left = [...new Set(turn.remaining)].join(' and ');
+    const { remaining } = turn;
+    const double = this.#dice[0] === this.#dice[1];
+    const left = !double ? `Now use the ${remaining.join(' and ')}.` : remaining.length === 1 ? 'One move left.' : `${remaining.length === 3 ? 'Three' : 'Two'} moves left.`;
     this.say.textContent = done
       ? `${notation(turn.played)}. ${refused ?? 'Confirm when you’re happy.'}`
       : turn.played.length > 0
-        ? `${notation(turn.played)} played. Now use the ${left}.`
+        ? `${notation(turn.played)} played. ${left}`
         : this.#opening;
     this.#undo.disabled = turn.played.length === 0;
     this.#confirm.disabled = !done || refused !== undefined;
@@ -86,7 +94,7 @@ export class Mover {
     this.#tapped = (place) => {
       if (!this.#still) return;
       const path = destinations.get(place === 'off' ? OFF : place);
-      if (path && targets.includes(place)) return void this.#animate(() => this.#move(path));
+      if (path && targets.has(place)) return void this.#animate(() => this.#move(path));
       if (typeof place === 'number' && starts.includes(place)) {
         this.#selected = place === selected ? undefined : place;
         this.#refresh();

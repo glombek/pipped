@@ -155,3 +155,84 @@ for (const [name, width, height] of [['small', 360, 640], ['tiny', 320, 568], ['
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+/** Opens a game at White's turn, with the given position and roll. */
+async function turnAt(page: Page, at: string, roll: [number, number]): Promise<void> {
+  await page.addInitScript(([k, m]) => localStorage.setItem(k!, m!), [FREE, JSON.stringify(ending(at, [[6, 1], [2, 1], roll]))]);
+  await page.goto('free-play');
+  await button(page, 'Carry on with your Easy game').click();
+  await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
+}
+
+test('shows how many dice each move takes, and leaves a blot in view', async ({ page }) => {
+  await turnAt(page, '.B...Ad.....De...C.C....b.', [5, 3]);
+  await page.locator('[data-place="13"]').click();
+  await expect(page.locator('[data-place="10"]')).toHaveAccessibleName('Point 10, empty. Move here');
+  await expect(page.locator('[data-place="8"]')).toHaveAccessibleName('Point 8, empty. Move here');
+  await expect(page.locator('[data-place="5"]')).toHaveAccessibleName('Point 5, 1 red. Move here, using 2 dice');
+  // See-through, so the checker shows.
+  await expect(page.locator('.surface circle[stroke="#ff9ff3"][fill-opacity="0"]')).toHaveCount(1);
+});
+
+test('the dice tumble before anything can be tapped', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await turnAt(page, START, [6, 4]);
+  await expect(page.locator('.say')).toHaveClass(/waiting/);
+  await expect(page.locator('[data-place="24"]')).toBeDisabled();
+  await expect(page.locator('[data-place="24"]')).toBeEnabled();
+  await expect(page.locator('.say')).not.toHaveClass(/waiting/);
+});
+
+for (const [width, height] of [[390, 780], [360, 640]] as const) {
+  test(`trays don't make the board narrower at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await turnAt(page, '.cccbbb............CCCBBB.', [6, 5]);
+    await expect(page.locator('[data-place="off"]')).toBeVisible();
+    expect((await page.locator('.surface').boundingBox())!.width).toBe(width - 32);
+    await page.locator('[data-place="6"]').click();
+    await page.locator('[data-place="off"]').click();
+    await expect(page.getByText(/^6\/off/)).toBeVisible();
+  });
+}
+
+test('tapping twice never zooms', async ({ page }) => {
+  await turnAt(page, START, [6, 4]);
+  const zooming = await page.evaluate(() => [...document.querySelectorAll('body, body *')].filter((el) => getComputedStyle(el).touchAction !== 'manipulation').length);
+  expect(zooming).toBe(0);
+});
+
+test('a tap on a checker vibrates', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).buzzes = 0;
+    navigator.vibrate = () => Boolean(++(window as any).buzzes);
+  });
+  await turnAt(page, START, [6, 4]);
+  await page.locator('[data-place="24"]').click();
+  expect(await page.evaluate(() => (window as any).buzzes)).toBe(1);
+});
+
+test('on an iPhone, the finger lands on a real switch', async ({ page }) => {
+  // Only Safari has switches, so this stands in for one. The tick itself needs a real phone.
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+  });
+  await turnAt(page, START, [6, 4]);
+  const tap = async (place: number) => {
+    const box = (await page.locator(`[data-place="${place}"]`).boundingBox())!;
+    const at = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    expect(await page.evaluate(([x, y]) => (document.elementFromPoint(x!, y!) as HTMLInputElement).type, at)).toBe('checkbox');
+    await page.mouse.click(...at);
+  };
+  await tap(24);
+  await expect(page.locator('[data-place="24"]')).toHaveAccessibleName(/Selected$/);
+  await tap(14);
+  await expect(button(page, 'Confirm move')).toBeEnabled();
+  await expect(page.getByText(/^24\/14/)).toBeVisible();
+  // The keyboard still uses the ordinary buttons.
+  await button(page, 'Undo').click();
+  await expect(page.locator('[data-place="13"]')).toBeEnabled();
+  await page.locator('[data-place="13"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-place="13"]')).toHaveAccessibleName(/Selected$/);
+});

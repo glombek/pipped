@@ -20,5 +20,26 @@ export function drawing(svg: string): SVGSVGElement {
   return holder.content.firstElementChild as SVGSVGElement;
 }
 
+/**
+ * A small buzz under the finger. iPhones can't vibrate from a web page, but their switches tick when
+ * touched, so there `el` gets an invisible one on top. It has to be a real tap: Apple closed the
+ * scripted version in iOS 26.5. `tapped` runs once either way.
+ */
+export function buzzing(el: HTMLElement, tapped: () => void): HTMLInputElement | undefined {
+  if (!('switch' in HTMLInputElement.prototype) || navigator.maxTouchPoints === 0) {
+    el.addEventListener('click', () => {
+      navigator.vibrate?.(12);
+      tapped();
+    });
+    return undefined;
+  }
+  // The button underneath is still what the keyboard and screen readers use.
+  el.addEventListener('click', tapped);
+  const toggle = h('input', { type: 'checkbox', switch: true, class: 'tick', tabindex: -1, 'aria-hidden': 'true' });
+  // Lets the switch finish, tick included, before anything about it changes.
+  toggle.addEventListener('change', () => setTimeout(tapped));
+  return toggle;
+}
+
 export const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, still() ? 0 : ms));

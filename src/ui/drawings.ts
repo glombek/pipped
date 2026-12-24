@@ -20,10 +20,12 @@ ${white ? '' : `<circle cx="${x}" cy="${y}" r="${r * 0.2}" fill="#ffd9d2"/>`}`;
 
 const SPOTS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
-export function die(n: number, size: number, x = 0, y = 0): string {
+/** White's dice are cream and Red's are red, like the checkers. */
+export function die(n: number, size: number, x = 0, y = 0, side: Side = 1): string {
+  const [face, spot] = side === 1 ? ['#fdfaf3', '#0b3c47'] : ['#cf2f23', '#fff'];
   const at = (i: number) => size * (0.25 + 0.25 * i);
-  const spots = SPOTS[n]!.map((i) => `<circle cx="${x + at(i % 3)}" cy="${y + at(Math.floor(i / 3))}" r="${size * 0.088}" fill="#0b3c47"/>`);
-  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * 0.22}" fill="#fdfaf3"/>${spots.join('')}`;
+  const spots = SPOTS[n]!.map((i) => `<circle cx="${x + at(i % 3)}" cy="${y + at(Math.floor(i / 3))}" r="${size * 0.088}" fill="${spot}"/>`);
+  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * 0.22}" fill="${face}"/>${spots.join('')}`;
 }
 
 export function smallDice([a, b]: Dice): SVGSVGElement {

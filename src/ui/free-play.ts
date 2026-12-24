@@ -8,7 +8,7 @@ import { randomRolls } from '../game/dice.ts';
 import { begin, outcome, position, readMatch, type Match } from '../game/match.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
-import { Shell, homeLink, brand, button, deviceStorage, header } from './shell.ts';
+import { Shell, homeLink, brand, button, deviceStorage, header, tapping } from './shell.ts';
 import { Table, finished, margin, verdict } from './table.ts';
 
 const KEY = `pipped:${GAME.type}`;
@@ -82,6 +82,7 @@ export class FreePlay extends Shell {
       brand(),
       h('h1', {}, 'How it works'),
       h('p', {}, 'You play White, moving from the 24 point down to 1 and then off the board. The first to bear off all 15 checkers wins.'),
+      tapping(),
       h('p', {}, 'Easy makes plenty of mistakes. Medium makes small ones. Hard always plays the best move it can find.'),
       h('p', {}, 'The dice come from your device’s own source of randomness, and are the same whatever the level. The computer never sees a roll before it’s made. After each game you can look back at every roll.'),
       h('p', { class: 'fine' }, 'The computer uses wildbg’s neural networks, on your device. Your game is saved after every turn.'),
