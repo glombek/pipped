@@ -20,6 +20,8 @@ export function unfinished(store: Keep, game: Named): Match | undefined {
   return match && (!end || betweenGames(match, end)) ? match : undefined;
 }
 
+const TUTOR = { off: 'Tutor off', on: 'Tutor on' };
+
 /** Whole games with ordinary random dice, as many as you like, whoever they're against. */
 export abstract class Casual extends Shell {
   protected store = new Keep(deviceStorage());
@@ -48,7 +50,7 @@ export abstract class Casual extends Shell {
   protected abstract fresh(): Match;
   /** Shown beside the game's name. */
   protected abstract detail(match: Match): string;
-  /** Whether this game asks the computer player for anything. */
+  /** Whether this game asks the computer player for anything, apart from the tutor. */
   protected abstract needsBrain(match: Match): boolean;
   /** Called once, when a game ends. */
   protected ended(_match: Match, _end: Outcome): void {}
@@ -127,9 +129,26 @@ export abstract class Casual extends Shell {
       h('p', { class: 'pips tally' }, side(names[0], white), ' ', h('span', {}, over ? 'Final' : `First to ${race.to}`), ' ', side(names[1], red)));
   }
 
+  /** Turns the tutor on or off for the next game. */
+  protected tutorChoice(note: string): HTMLElement {
+    const says = h('p', { class: 'fine', 'aria-live': 'polite' });
+    const changed = () => (says.textContent = this.tutored.tutor ? note : '');
+    changed();
+    return h('div', { class: 'levels' }, this.choice('tutor', 'Tutor', TUTOR, 'off', changed), says);
+  }
+
+  /** For `begin`, from the choice last made. */
+  protected get tutored(): Pick<Match, 'tutor'> {
+    return this.chosen<keyof typeof TUTOR>('tutor', TUTOR, 'off') === 'on' ? { tutor: true } : {};
+  }
+
+  protected tutorHelp = () =>
+    h('p', {}, 'Turn on the tutor to have each move checked before it’s final. It stops you at blunders, so you can try again, see the best move or play it anyway. Hint shows the best move for your roll. It judges by points as well as wins: a gammon, winning before the other side has borne off a checker, counts double.');
+
   protected async play(match: Match): Promise<void> {
+    const helper = match.level ? 'computer player' : 'tutor';
     try {
-      if (this.needsBrain(match) && !(await this.patiently(this.brain.ready(), 'Getting the computer player ready.'))) return;
+      if ((match.tutor || this.needsBrain(match)) && !(await this.patiently(this.brain.ready(), `Getting the ${helper} ready.`))) return;
       const save = () => {
         this.store.write(`${this.key}:current`, JSON.stringify(match));
         const end = match.ends.length === match.rolls.length && outcome(position(match));
@@ -145,7 +164,7 @@ export abstract class Casual extends Shell {
         brand(),
         h('h1', {}, offline ? 'You’re offline' : 'Something went wrong'),
         h('p', {}, offline
-          ? 'The computer player isn’t saved on your device yet. Connect to the internet once and you can play offline from then on.'
+          ? `The ${helper} isn’t saved on your device yet. Connect to the internet once and you can play offline from then on.`
           : error instanceof Error ? `${error.message}.` : 'Please try again.'),
         button('Try again', () => void this.play(match)),
       );

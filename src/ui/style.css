@@ -43,10 +43,18 @@ button:disabled { cursor: default; }
 .second { background: var(--felt); }
 .main:disabled { background: #1a4b57; color: var(--mint); }
 .second:disabled { color: var(--mint); opacity: .75; }
-:is(.main, .second, .quiet, .tabs button, .row):not(:disabled):active { opacity: .7; }
+:is(.main, .second, .quiet, .hint, .tabs button, .row):not(:disabled):active { opacity: .7; }
 .quiet { display: grid; place-items: center; text-decoration: none; min-height: 44px; width: 100%; color: var(--mint); font-weight: 600; }
 .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .pair { display: grid; grid-template-columns: 1fr 1.8fr; gap: 12px; }
+/* What the tutor offers. */
+.pair.even { grid-template-columns: 1fr 1fr; }
+.pair.even button { padding-inline: 8px; font-size: 16px; line-height: 1.2; }
+/* Beside the heading, and easy to hit without taking more room. */
+.prompt:has(.hint) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.prompt:has(.hint) .say { flex: 1 0 100%; }
+.hint { position: relative; margin-block: -4px; min-height: 34px; padding: 0 16px; border-radius: 10px; background: var(--felt); font-size: 16px; font-weight: 700; }
+.hint::after { content: ''; position: absolute; inset: -8px; }
 [data-screen='review'] .pair { grid-template-columns: 1fr 1fr; }
 
 .brand { color: var(--mint); font-size: 16px; line-height: 1.3; }
@@ -97,6 +105,8 @@ button:disabled { cursor: default; }
 .verdict p { color: #cfe6e3; }
 .bars { display: grid; gap: 10px; }
 .bar-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+/* However long the move is. */
+.bar-label > strong { flex: none; }
 .bar-label span { color: var(--mint); }
 .bar-label span strong { color: var(--cream); }
 .bar { height: 11px; border-radius: 6px; background: var(--deep); overflow: hidden; }
@@ -158,7 +168,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .games .about span { margin-top: 4px; font-size: 16px; line-height: 1.3; color: #cfe6e3; }
 .games .status { flex: none; max-width: 84px; padding: 8px 14px; border-radius: 12px; background: var(--cream); color: var(--ground); font-weight: 700; line-height: 1.15; text-align: center; }
 
-.levels { display: grid; gap: 8px; }
+.settings { display: grid; gap: 10px; }
+.levels { display: grid; gap: 4px; }
+.levels p:empty { display: none; }
 /* Sized to their words, so all four fit the narrowest phone. */
 .lengths button { flex: 1 1 auto; padding-inline: 2px; white-space: nowrap; }
 .tally { margin-top: 8px; color: var(--mint); white-space: nowrap; }
@@ -191,9 +203,18 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   .title .game { font-size: 24px; }
   .bars { gap: 6px; }
   .board { flex-basis: 264px; min-height: 264px; }
-  /* Less picture, so Play is in view. */
-  .art { flex-basis: 110px; min-height: 110px; }
   [data-screen='start'] .panel { gap: 14px; padding-top: 18px; }
+  [data-screen='start']:has(.settings) h1 { font-size: 52px; }
+  [data-screen='start']:has(.settings) .lead { display: none; }
+  /* Three choices need the room more. */
+  [data-screen='play']:has(.costs) .title { display: none; }
+  .pair.even button { min-height: 48px; padding-block: 4px; }
+}
+
+/* With so much to choose, the picture only gets what's left, so Play is in view. */
+@media (orientation: portrait) {
+  [data-screen='start']:has(.settings) .art { flex: 1 1 0; min-height: 24px; }
+  [data-screen='start']:has(.settings) .panel { gap: 14px; padding-top: 18px; }
 }
 
 /* A phone on its side: the board fills the screen, with what's needed in a narrow strip at the right. */
@@ -216,6 +237,8 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   [data-screen='play'] :is(.say, .pips, .number, .progress) { font-size: 14px; line-height: 1.25; }
   [data-screen='play'] .pips { flex-direction: column; gap: 0; }
   [data-screen='play'] .pair { grid-template-columns: 1fr; gap: 6px; }
+  [data-screen='play'] .pair.even { grid-template-columns: 1fr 1fr; }
+  .hint { padding-inline: 8px; font-size: 14px; }
   [data-screen='play'] :is(.main, .second) { min-height: 46px; padding: 6px 8px; font-size: 16px; }
   /* What a move cost needs more room to explain, and so do results. */
   #app[data-screen='play']:has(.verdict) { --strip: 250px; }
@@ -227,6 +250,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   .art { flex: 1 1 40%; height: 100dvh; max-height: none; position: sticky; top: 0; }
   .panel { flex: 1 1 60%; justify-content: center; }
   [data-screen='start'] h1 { font-size: 56px; }
+  [data-screen='start']:has(.settings) h1 { font-size: 40px; }
+  [data-screen='start']:has(.settings) .lead { display: none; }
+  [data-screen='start']:has(.settings) .panel { gap: 10px; justify-content: safe center; }
 }
 /* Not enough height for everything: the move and its buttons matter most. */
 @media (orientation: landscape) and (max-height: 420px) {

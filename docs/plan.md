@@ -246,7 +246,13 @@ Points decide it (1, 2 for a gammon, 3 for a backgammon), then the pips the lose
 
 Free play can be one game, or a match to 3, 5 or 7 points. A win is worth 1, a gammon 2 and a backgammon 3, and the first to reach the target wins. The saved game holds the target and the score before it (`race`). The score after it is always worked out (`src/game/race.ts`), so closing the app between games can't lose or double a point. A match can be left at any moment and carried on with later. Every game in a match counts in the Free play tally. There's no doubling cube or Crawford rule.
 
-**Not built:** doubling cube, tutor mode, manual dice, drag and drop, sound.
+### Tutor
+
+Free play can have a tutor, chosen before the game, remembered, and saved with it. It uses the computer's Hard judgement: the most promising moves, and always the one played, are compared by looking one roll ahead. A move that costs more than `smallUpTo` pauses the game with Try again, Show the best move and Play it anyway. Hint shows the best move for the current roll.
+
+It starts working when the roll is shown, in the background, and knows nothing about later rolls. If it fails, the game goes on without it. It judges by ordinary points, not the match score. Games with the tutor don't count in the Free play tally, and Preloaded dice never has one. The code is in `src/engine/tutor.ts` (judging) and `src/ui/tutor.ts` (screens).
+
+**Not built:** doubling cube, manual dice, drag and drop, sound.
 
 ## 8. Structure
 
@@ -304,7 +310,7 @@ The UI needs its own **TypeScript rules module**: the engine only returns finish
 - Drag and drop, sound, onboarding, performance.
 
 ### Later, only if asked
-Other challenge types, tutor mode, manual dice entry, doubling cube.
+Other challenge types, manual dice entry, doubling cube.
 
 ## 10. Testing
 

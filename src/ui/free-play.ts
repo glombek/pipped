@@ -20,7 +20,7 @@ export class FreePlay extends Casual {
     return this.chosen('level', LABELS, 'medium');
   }
 
-  protected fresh = (): Match => begin(this.#level, localDay(), this.length);
+  protected fresh = (): Match => begin(this.#level, localDay(), { ...this.length, ...this.tutored });
   protected detail = (match: Match): string => LABELS[match.level!];
   protected needsBrain = (): boolean => true;
 
@@ -45,8 +45,10 @@ export class FreePlay extends Casual {
         h('div', {}, brand(), h('h1', {}, this.game.name)),
         h('p', { class: 'lead' }, 'A game against the computer, whenever you like.'),
         current && button(`Carry on with your ${LABELS[current.level!]} ${current.race ? 'match' : 'game'}`, () => this.carryOn(current)),
-        h('div', { class: 'levels' }, this.choice('level', 'How well the computer plays', LABELS, 'medium', count), tally),
-        this.lengths(),
+        h('div', { class: 'settings' },
+          h('div', { class: 'levels' }, this.choice('level', 'How well the computer plays', LABELS, 'medium', count), tally),
+          this.lengths(),
+          this.tutorChoice('Checks your moves. Wins aren’t counted.')),
         h('div', { class: 'actions' },
           button(current ? 'Start again' : 'Play', () => void this.play(this.fresh()), current ? 'second' : 'main'),
           button('How it works', () => this.#help(), 'quiet'))),
@@ -62,6 +64,7 @@ export class FreePlay extends Casual {
       tapping(),
       this.matchHelp(),
       h('p', {}, 'Easy makes plenty of mistakes. Medium makes small ones. Hard always plays the best move it can find.'),
+      this.tutorHelp(),
       h('p', {}, 'The dice come from your device’s own source of randomness, and are the same whatever the level. The computer never sees a roll before it’s made. After each game you can look back at every roll.'),
       h('p', { class: 'fine' }, 'The computer uses wildbg’s neural networks, on your device. Your game is saved after every turn.'),
       button('Back', () => this.home()),
@@ -69,16 +72,19 @@ export class FreePlay extends Casual {
     );
   }
 
-  protected override ended({ level }: Match, end: Outcome): void {
+  protected override ended({ level, tutor }: Match, end: Outcome): void {
+    if (tutor) return;
     const [won, played] = this.#tally(level!);
     this.store.write(`${this.key}:tally:${level}`, `${won + (end.winner === 1 ? 1 : 0)}/${played + 1}`);
   }
 
   protected after(match: Match, end: Outcome): (Node | false)[] {
-    const { level, race } = match;
+    const { level, race, tutor } = match;
     const [won, played] = this.#tally(level!);
     return [
-      h('p', {}, `${race ? 'Counting every game, you’ve' : 'You’ve'} won ${won} of ${played} on ${LABELS[level!]}.`),
+      h('p', {}, tutor
+        ? 'You had the tutor, so this game doesn’t count towards your wins.'
+        : `${race ? 'Counting every game, you’ve' : 'You’ve'} won ${won} of ${played} on ${LABELS[level!]}.`),
       this.again(match, end),
       !betweenGames(match, end) && button('Change the level', () => this.home(), 'second'),
     ];

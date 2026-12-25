@@ -13,7 +13,7 @@ import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
 import { Daily } from './daily.ts';
-import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
+import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping, winBar } from './shell.ts';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -204,16 +204,11 @@ export class App extends Daily {
             ? `Win chance drops ${(drop / 10).toFixed(1)} points`
             : 'Too close to call';
     const ranked = rank > 1 && `Ranked ${ordinal(rank)} of ${moves} moves`;
-    const bar = (label: string, steps: Step[], win: number, kind: string) => {
-      const fill = h('div', { class: `fill ${kind}` });
-      fill.style.width = percent(win);
-      return h('div', {}, h('p', { class: 'bar-label' }, h('span', {}, `${label} `, h('strong', {}, notation(steps))), h('strong', {}, percent(win))), h('div', { class: 'bar' }, fill));
-    };
     return [
       h('div', { class: 'verdict' }, draw.mark(mark), h('div', {}, title, h('p', {}, detail), ranked && h('p', {}, ranked))),
       h('div', { class: 'bars' },
-        chosen !== best && bar('You played', graded.chosenSteps, chosen.win, mark),
-        bar(chosen === best ? 'You played' : 'Best was', graded.bestSteps, best.win, 'best')),
+        chosen !== best && winBar('You played', notation(graded.chosenSteps), chosen.win, mark),
+        winBar(chosen === best ? 'You played' : 'Best was', notation(graded.bestSteps), best.win, 'best')),
     ];
   }
 
