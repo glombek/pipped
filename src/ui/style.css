@@ -100,6 +100,7 @@ button:disabled { cursor: default; }
 .jump .checker { transition: none; }
 .surface text.double { font-size: 13px; fill: var(--cream); stroke: var(--ground); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
 .surface text.times { font-size: 15px; font-weight: 800; fill: var(--deep); }
+.surface text.cube, .mark text.cube { fill: #3a2c00; font-weight: 800; text-anchor: middle; }
 .tick { position: absolute; margin: 0; opacity: 0; cursor: pointer; }
 .tick:disabled { pointer-events: none; }
 .place { position: absolute; padding: 0; border-radius: 6px; }
@@ -179,6 +180,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .levels { display: grid; gap: 4px; }
 .levels p:empty { display: none; }
 .setup { display: flex; flex-direction: column; gap: inherit; }
+/* A setting that's only on or off, on one line. */
+.wide.switch { justify-content: space-between; width: 100%; min-height: 34px; color: var(--cream); }
+.wide.switch::before { inset: -5px 0; }
 /* Sized to their words, so all four fit the narrowest phone. */
 .lengths button { flex: 1 1 auto; padding-inline: 2px; white-space: nowrap; }
 /* The score never breaks over two lines. */
@@ -222,6 +226,7 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   /* Three choices need the room more. */
   [data-screen='play']:has(.costs) .title { display: none; }
   .pair.even button { min-height: 48px; padding-block: 4px; }
+  .verdict p { font-size: 16px; line-height: 1.25; }
 }
 
 /* With so much to choose, the picture only gets what's left, so Play is in view. */

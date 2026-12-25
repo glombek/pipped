@@ -28,6 +28,15 @@ export function die(n: number, size: number, x = 0, y = 0, side: Side = 1): stri
   return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * 0.22}" fill="${face}"/>${spots.join('')}`;
 }
 
+/** The doubling cube, centred on a spot. */
+export function cube(value: number, size: number, x = 0, y = 0): string {
+  const text = value > 9 ? 0.54 : 0.68;
+  return `<rect x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" rx="${size * 0.2}" fill="#ffd84d" stroke="#8a6d10" stroke-width="${size * 0.05}"/>
+<text class="cube" x="${x}" y="${y + size * text * 0.35}" style="font-size:${size * text}px">${value}</text>`;
+}
+
+export const cubeMark = (value: number): SVGSVGElement => drawing(`<svg class="mark" aria-hidden="true" viewBox="0 0 24 24">${cube(value, 22, 12, 12)}</svg>`);
+
 export function smallDice([a, b]: Dice): SVGSVGElement {
   return drawing(`<svg class="small-dice" role="img" aria-label="${a}-${b}" viewBox="0 0 50 22" width="50" height="22">${die(a, 22)}${die(b, 22, 28)}</svg>`);
 }

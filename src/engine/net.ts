@@ -17,6 +17,12 @@ export interface Odds {
   win: number;
 }
 
+/** Adding up to 1, for the player on turn: a plain win, a gammon and a backgammon, then the same for losing. */
+export type Chances = readonly [number, number, number, number, number, number];
+
+/** For a game that's over, worth 1 to 3 points, or -1 to -3. */
+const certain = (points: number): Chances => [1, 2, 3, -1, -2, -3].map((n) => (n === points ? 1 : 0)) as unknown as Chances;
+
 interface Layer {
   weights: Float32Array;
   bias: Float32Array;
@@ -45,7 +51,7 @@ class Net {
   }
 
   /** For the player on turn. `fill` sets the inputs, which start at zero. */
-  odds(fill: (input: Float32Array) => void): Odds {
+  chances(fill: (input: Float32Array) => void): Chances {
     let input = this.#input;
     input.fill(0);
     fill(input);
@@ -67,12 +73,9 @@ class Net {
     });
     const top = Math.max(...input);
     const e = Array.from(input, (y) => Math.exp(y - top));
-    const [win, winGammon, winBackgammon, lose, loseGammon, loseBackgammon] = e as [number, number, number, number, number, number];
     const sum = e.reduce((a, b) => a + b);
-    return {
-      equity: (win - lose + 2 * (winGammon - loseGammon) + 3 * (winBackgammon - loseBackgammon)) / sum,
-      win: (win + winGammon + winBackgammon) / sum,
-    };
+    for (let i = 0; i < 6; i++) e[i]! /= sum;
+    return e as unknown as Chances;
   }
 }
 
@@ -107,6 +110,14 @@ export class Judge {
 
   /** For the player on turn, before they roll. */
   odds(pips: Pips): Odds {
+    const [win, winGammon, winBackgammon, lose, loseGammon, loseBackgammon] = this.chances(pips);
+    return {
+      equity: win - lose + 2 * (winGammon - loseGammon) + 3 * (winBackgammon - loseBackgammon),
+      win: win + winGammon + winBackgammon,
+    };
+  }
+
+  chances(pips: Pips): Chances {
     let mine = 0;
     let theirs = 0;
     let last = 0;
@@ -121,10 +132,10 @@ export class Judge {
         if (first === 26) first = i;
       }
     }
-    if (mine === 0) return { equity: worth(pips, theirs, 0, 6), win: 1 };
-    if (theirs === 0) return { equity: -worth(pips, mine, 19, 25), win: 0 };
+    if (mine === 0) return certain(worth(pips, theirs, 0, 6));
+    if (theirs === 0) return certain(-worth(pips, mine, 19, 25));
     const net = last > first ? this.#contact : this.#race;
-    return net.odds((input) => {
+    return net.chances((input) => {
       input[0] = 15 - mine;
       input[1] = 15 - theirs;
       if (net === this.#contact) {

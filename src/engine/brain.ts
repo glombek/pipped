@@ -1,5 +1,7 @@
 import { Unavailable } from '../challenges/load.ts';
 import type { Dice } from '../core/rules.ts';
+import type { Stake } from '../game/cube.ts';
+import type { Advice } from './cube.ts';
 import { FILE } from './net.ts';
 import type { Level } from './player.ts';
 import type { Way } from './tutor.ts';
@@ -67,6 +69,9 @@ export class Brain {
 
   /** How good one way of playing is, from the mover's own side. */
   look = (end: string): Promise<Way> => this.#ask('look', { end });
+
+  /** Whether to double and whether to accept, from the side of whoever might double, before they roll. */
+  cube = (position: string, stake: Stake): Promise<Advice> => this.#ask('cube', { position, stake });
 
   async #ask<K extends Kind>(kind: K, question: Questions[K][0]): Promise<Questions[K][1]> {
     await this.ready();

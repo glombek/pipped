@@ -2,9 +2,12 @@ import { notation } from '../core/notation.ts';
 import { OFF, encode, flip, off, decode, type Position, type Side } from '../core/position.ts';
 import { Turn, findPlay, type Dice, type Step } from '../core/rules.ts';
 import type { Brain } from '../engine/brain.ts';
+import { decide, type Advice, type Answering, type Doubling } from '../engine/cube.ts';
+import { crawford, cubeOf, justTaken, mayDouble, offered, stakeOf } from '../game/cube.ts';
 import type { Rolls } from '../game/dice.ts';
-import { START, countDice, outcome, position, sideAt, type Match, type Outcome } from '../game/match.ts';
+import { START, countDice, position, result, sideAt, type Match, type Outcome } from '../game/match.ts';
 import { Board } from './board.ts';
+import { answeringTip, doublingTip, objection, points } from './cube.ts';
 import { h, wait } from './dom.ts';
 import { Mover, endpoints } from './mover.ts';
 import { button, header } from './shell.ts';
@@ -83,22 +86,109 @@ export class Table {
     this.#tutor?.offer(side, side !== undefined && !!this.#match.tutor?.includes(side));
   }
 
-  /** People throw their own dice, so nobody misses a roll while the last move is still sinking in. */
-  #throw(at: Position, turn: number): Promise<void> {
-    const { board, say, controls } = this.#mover;
-    if (turn > 0) this.#hand(sideAt(this.#match, turn));
-    else this.#title.textContent = 'Who starts?';
-    if (turn > 0) this.#offer(sideAt(this.#match, turn));
+  /** The cube where it belongs, or being offered. There's none in a game without doubling. */
+  #showCube(): void {
+    const match = this.#match;
+    if (!match.cube || crawford(match)) return;
+    const cube = cubeOf(match);
+    this.#mover.board.cube(offered(match) ? { value: 2 * cube.value, offered: true } : cube);
+  }
+
+  /** A quiet board, while someone decides something other than a move. */
+  #still(at: Position, side: Side): void {
+    const { board } = this.#mover;
     this.#tray ||= off(at, 1) + off(at, -1) > 0;
     board.set(at, this.#tray);
     board.dice();
     board.choose({ actions: new Map() });
-    this.#mover.stop(turn > 0 && sideAt(this.#match, turn) === -1 ? flip(at) : at);
-    say.textContent = turn > 0 ? `Roll when you’re ready, ${named(sideAt(this.#match, turn), PEOPLE)}.` : 'One die each. The higher goes first, and plays both.';
-    return new Promise((rolled) => {
-      this.#panel.replaceChildren(controls[0]!, button('Roll', rolled));
-      if (document.activeElement === document.body) this.#title.focus({ preventScroll: true });
+    this.#mover.stop(this.#people && side === -1 ? flip(at) : at);
+  }
+
+  #ask(...choices: HTMLElement[]): void {
+    this.#panel.replaceChildren(this.#mover.controls[0]!, choices.length > 1 ? h('div', { class: 'pair even' }, ...choices) : choices[0]!);
+    if (document.activeElement === document.body) this.#title.focus({ preventScroll: true });
+  }
+
+  /** What the engine makes of the cube, from the side of whoever is about to roll. */
+  #judge(at: Position, side: Side) {
+    return this.#brain.cube(encode(side === 1 ? at : flip(at)), stakeOf(this.#match));
+  }
+
+  /** People throw their own dice, so nobody misses a roll while the last move is still sinking in, or their chance to double. */
+  #throw(at: Position, turn: number, news: string): Promise<Doubling> {
+    const { say } = this.#mover;
+    const side = turn > 0 ? sideAt(this.#match, turn) : undefined;
+    const may = mayDouble(this.#match);
+    if (side && this.#people) this.#hand(side);
+    else this.#title.textContent = side ? 'Your turn' : 'Who starts?';
+    if (side) this.#offer(side);
+    this.#still(at, side ?? 1);
+    say.textContent = side ? `${news}Roll when you’re ready${this.#people ? `, ${named(side, PEOPLE)}` : ''}${may ? ', or double first' : ''}.` : 'One die each. The higher goes first, and plays both.';
+    return new Promise((choose) => {
+      if (!side || !may) return this.#ask(button('Roll', () => choose('roll')));
+      const stake = stakeOf(this.#match);
+      const them = this.#people ? named(-side as Side, PEOPLE) : 'the computer';
+      const labels = { double: `Double to ${2 * stake.value}`, roll: 'Roll' };
+      const press = this.#tutor?.consider<Advice, Doubling>(
+        {
+          advice: () => this.#judge(at, side),
+          tip: (advice) => doublingTip(advice, stake, them),
+          wrong: (advice, choice) => (choice === 'double' ? objection(advice, stake, them) : undefined),
+          labels,
+          value: 2 * stake.value,
+        },
+        choose,
+      ) ?? choose;
+      this.#ask(button(labels.double, () => press('double'), 'second'), button(labels.roll, () => press('roll')));
     });
+  }
+
+  /** The other side's answer to a double. */
+  async #reply(at: Position, side: Side): Promise<Answering> {
+    const { say } = this.#mover;
+    const other = -side as Side;
+    const stake = stakeOf(this.#match);
+    const [now, then] = [points(stake.value), 2 * stake.value];
+    if (other === 1 || this.#people) {
+      if (this.#people) this.#hand(other);
+      this.#title.textContent = this.#people ? `${named(side, PEOPLE)} doubles` : 'Computer doubles';
+      this.#offer(other);
+      this.#still(at, other);
+      say.textContent = `${this.#people ? `${named(other, PEOPLE)}, take` : 'Take'} it and play for ${then}, or drop it and lose ${now}.`;
+      return new Promise((choose) => {
+        const labels = { drop: 'Drop', take: 'Take' };
+        const press = this.#tutor?.consider<Advice, Answering>({ advice: () => this.#judge(at, side), tip: (advice) => answeringTip(advice, stake), labels, value: then }, choose) ?? choose;
+        this.#ask(button(labels.drop, () => press('drop'), 'second'), button(labels.take, () => press('take')));
+      });
+    }
+    this.#title.textContent = 'You doubled';
+    this.#offer();
+    this.#still(at, side);
+    this.#panel.replaceChildren(...this.#mover.controls);
+    say.textContent = 'The computer is deciding.';
+    const [advice] = await Promise.all([this.#judge(at, side), wait(PAUSE)]);
+    const takes = decide(advice, 'take', this.#match.level!, this.#rolls.chance(this.#match.ends.length));
+    if (!takes) {
+      say.textContent = 'The computer drops.';
+      await wait(2 * PAUSE);
+    }
+    return takes ? 'take' : 'drop';
+  }
+
+  /** Whether to double before this turn's roll. People also get their Roll button here. */
+  async #before(at: Position, turn: number, news: string): Promise<Doubling> {
+    const match = this.#match;
+    const may = mayDouble(match);
+    if (turn === 0 ? this.#people : sideAt(match, turn) === 1 || this.#people) {
+      return this.#people || may || justTaken(match) ? this.#throw(at, turn, news) : 'roll';
+    }
+    if (!may) return 'roll';
+    this.#title.textContent = 'Computer’s turn';
+    this.#offer();
+    this.#still(at, -1);
+    this.#panel.replaceChildren(...this.#mover.controls);
+    this.#mover.say.textContent = '';
+    return decide(await this.#judge(at, -1), 'double', match.level!, this.#rolls.chance(turn)) ? 'double' : 'roll';
   }
 
   /** True once the game is over, or false if the player left. */
@@ -107,11 +197,29 @@ export class Table {
     let news = '';
     for (;;) {
       const at = position(match);
-      if (outcome(at)) return true;
+      if (result(match)) return true;
       const turn = match.ends.length;
-      if (match.rolls.length === turn) {
-        if (this.#people) await this.#throw(at, turn);
+      this.#showCube();
+      const double = offered(match);
+      if (double) {
+        const side = sideAt(match, turn);
+        const answer = await this.#reply(at, side);
         if (gone()) return false;
+        double.taken = answer === 'take';
+        this.#save();
+        news = side === 1 || this.#people ? `${this.#people ? named(-side as Side, PEOPLE) : 'The computer'} takes. ` : '';
+        continue;
+      }
+      if (match.rolls.length === turn) {
+        const choice = await this.#before(at, turn, news);
+        if (gone()) return false;
+        if (choice === 'double') {
+          match.cube!.doubles.push({ turn });
+          this.#save();
+          continue;
+        }
+        // They've read it by now.
+        if (this.#people || mayDouble(match) || justTaken(match)) news = '';
         match.rolls.push(this.#rolls.at(turn));
         this.#save();
       }
@@ -207,10 +315,16 @@ export function finished(match: Match, names = YOU_AND_COMPUTER): { board: HTMLE
   if (person) board.face(side);
   board.set(position(match), true);
   board.dice(match.rolls[turn], undefined, side);
+  if (match.cube && !crawford(match)) board.cube(cubeOf(match));
   if (person) board.choose({ actions: new Map(), ...endpoints(last) });
 
   const [you, them] = [countDice(match, 1), countDice(match, -1)];
   const row = (label: string, a: string | number, b: string | number) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, String(a)), h('td', {}, String(b)));
+  /** What the cube went up to before a turn, if it did. */
+  const doubled = (at: number): number | undefined => {
+    const i = match.cube?.doubles.findIndex((d) => d.turn === at) ?? -1;
+    return i < 0 ? undefined : 2 ** (i + 1);
+  };
   const list = h('ol', { class: 'record' });
   const every = h('details', {}, h('summary', {}, 'Every roll and move'), list);
   every.addEventListener('toggle', () => {
@@ -218,8 +332,10 @@ export function finished(match: Match, names = YOU_AND_COMPUTER): { board: HTMLE
     list.append(
       ...match.ends.map((_, i) => {
         const steps = turnSteps(match, i);
-        return h('li', {}, h('strong', {}, short(named(sideAt(match, i), names))), ` ${said(match.rolls[i]!)}: ${steps.length ? notation(steps) : 'no move'}`);
+        const value = doubled(i);
+        return h('li', {}, h('strong', {}, short(named(sideAt(match, i), names))), ` ${value ? `doubled to ${value}, taken. ` : ''}${said(match.rolls[i]!)}: ${steps.length ? notation(steps) : 'no move'}`);
       }),
+      ...(result(match)?.dropped ? [h('li', {}, h('strong', {}, short(named(sideAt(match, turn + 1), names))), ` doubled to ${doubled(turn + 1)}, dropped.`)] : []),
     );
   });
   const dice = h('div', { class: 'dice' },
@@ -249,7 +365,8 @@ export function verdict({ winner, points }: Outcome, names = YOU_AND_COMPUTER, w
 }
 
 /** What the margin means, in words. */
-export function margin({ winner, points, pips }: Outcome, names = YOU_AND_COMPUTER): string {
+export function margin({ winner, points, pips, dropped }: Outcome, names = YOU_AND_COMPUTER): string {
+  if (dropped) return `${names[winner === 1 ? 1 : 0]} dropped the double.`;
   const gap = `By ${pips} ${pips === 1 ? 'pip' : 'pips'}.`;
   if (points === 1) return gap;
   const loser = names[winner === 1 ? 1 : 0];

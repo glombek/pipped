@@ -14,6 +14,8 @@ export interface Match {
   helped?: true;
   /** When this game is part of a match: the points that win it, and White's and Red's before this game. */
   race?: { to: number; before: [number, number] };
+  /** When playing with the doubling cube: every double, by the turn it came before, and whether it was accepted. No answer yet if left out. */
+  cube?: { doubles: { turn: number; taken?: boolean }[]; crawford?: true };
   startedOn: Day;
   /** The rolls so far, the current one included, so that closing the app can't change it. The first has White's die, then Red's. */
   rolls: Dice[];
@@ -25,7 +27,7 @@ export const START = '.B....e.c...Ee...C.E....b.';
 /** Far more than any real game, but it keeps a damaged save from being read forever. */
 const MOST_TURNS = 2000;
 
-export const begin = (level: Level | undefined, startedOn: Day, extra: Pick<Match, 'tutor' | 'race'> = {}): Match => ({ schema: 1, ...(level && { level }), ...extra, startedOn, rolls: [], ends: [] });
+export const begin = (level: Level | undefined, startedOn: Day, extra: Pick<Match, 'tutor' | 'race' | 'cube'> = {}): Match => ({ schema: 1, ...(level && { level }), ...extra, startedOn, rolls: [], ends: [] });
 
 export const position = (match: Match): Position => decode(match.ends.at(-1) ?? START);
 
@@ -41,6 +43,10 @@ export interface Outcome {
   points: 1 | 2 | 3;
   /** How far the loser still had to go. */
   pips: number;
+  /** What the cube multiplies the points by, when there is one. */
+  cube?: number;
+  /** The loser gave up rather than accept a double. */
+  dropped?: true;
 }
 
 export function outcome(at: Position): Outcome | undefined {
@@ -50,6 +56,36 @@ export function outcome(at: Position): Outcome | undefined {
   // The winner's home, and the bar of a loser who still had to come in there.
   const stuck = (winner === 1 ? at.slice(0, 7) : at.slice(19)).some((n) => n !== 0);
   return { winner, points: off(at, loser) > 0 ? 1 : stuck ? 3 : 2, pips: pipCount(at, loser) };
+}
+
+/** How a game ended, if it has: by bearing off, or by dropping a double. */
+export function result(match: Match): Outcome | undefined {
+  const at = position(match);
+  const { cube } = match;
+  if (!cube) return outcome(at);
+  const value = 2 ** cube.doubles.filter((d) => d.taken).length;
+  const last = cube.doubles.at(-1);
+  if (last?.taken === false) {
+    const winner = sideAt(match, last.turn);
+    return { winner, points: 1, pips: pipCount(at, -winner as Side), cube: value, dropped: true };
+  }
+  const end = outcome(at);
+  return end && { ...end, cube: value };
+}
+
+/** Points won, cube included. */
+export const pointsOf = ({ points, cube = 1 }: Outcome): number => points * cube;
+
+/** Each double comes from whoever has the cube, before rolling, and nothing follows one that's dropped. */
+function goodCube(m: Match): boolean {
+  const { doubles, crawford } = m.cube!;
+  if (!Array.isArray(doubles) || doubles.length > 6 || (crawford !== undefined && (crawford !== true || doubles.length > 0))) return false;
+  return doubles.every(({ turn, taken }, i) => {
+    const before = doubles[i - 1];
+    return Number.isInteger(turn) && turn > 0 && turn <= m.ends.length &&
+      (!before || (turn > before.turn && sideAt(m, turn) !== sideAt(m, before.turn))) &&
+      (taken === true || (i === doubles.length - 1 && (taken === undefined || taken === false) && turn === m.rolls.length));
+  });
 }
 
 const goodRace = ({ to, before }: NonNullable<Match['race']>): boolean =>
@@ -73,7 +109,7 @@ export function readMatch(raw: string | null): Match | undefined {
       (m.rolls.length === m.ends.length || m.rolls.length === m.ends.length + 1) &&
       m.rolls.every((r) => Array.isArray(r) && r.length === 2 && r.every((d) => Number.isInteger(d) && d >= 1 && d <= 6)) &&
       (m.rolls.length === 0 || m.rolls[0]![0] !== m.rolls[0]![1]);
-    if (!ok) return undefined;
+    if (!ok || (m.cube !== undefined && !goodCube(m))) return undefined;
     m.ends.forEach(decode);
     return m;
   } catch {

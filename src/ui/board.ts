@@ -1,6 +1,7 @@
 import { CHECKERS, OFF, WHITE_BAR, off, type Position, type Side } from '../core/position.ts';
 import type { Dice, Step } from '../core/rules.ts';
-import { checker, die } from './drawings.ts';
+import type { Cube } from '../game/cube.ts';
+import { checker, cube, die } from './drawings.ts';
 import { buzzing, h, still, wait } from './dom.ts';
 
 const FRAME = 16;
@@ -55,6 +56,9 @@ export interface Choices {
   arrivals?: Place[];
 }
 
+const described = ({ value, owner, offered }: Cube & { offered?: boolean }): string =>
+  offered ? `A double to ${value} is offered.` : `The doubling cube is on ${value}${owner ? `, and only ${owner === 1 ? 'White' : 'Red'} can use it` : ', for either side to use'}.`;
+
 /** Draws a position and moves checkers. Knows nothing about rules or challenges. */
 export class Board {
   readonly el: HTMLElement;
@@ -65,6 +69,8 @@ export class Board {
   #pieces = document.createElementNS(svgNS, 'g');
   #marks = document.createElementNS(svgNS, 'g');
   #dice = document.createElementNS(svgNS, 'g');
+  #cubeEl = document.createElementNS(svgNS, 'g');
+  #cube: (Cube & { offered?: boolean }) | undefined;
   #summary = h('p', { class: 'sr-only' });
   #buttons = new Map<Place, HTMLButtonElement>();
   #ticks = new Map<Place, HTMLInputElement>();
@@ -83,7 +89,7 @@ export class Board {
 
   constructor(onTap: (place: Place) => void) {
     this.#svg.setAttribute('aria-hidden', 'true');
-    this.#svg.append(this.#back, this.#pieces, this.#marks, this.#dice);
+    this.#svg.append(this.#back, this.#cubeEl, this.#pieces, this.#marks, this.#dice);
     const places: Place[] = [WHITE_BAR, ...Array.from({ length: 24 }, (_, i) => 24 - i), 'off'];
     const buttons = places.map((place) => {
       const button = h('button', { type: 'button', class: 'place', 'data-place': place });
@@ -332,6 +338,7 @@ export class Board {
         el.hidden = place === 'off' && !this.#tray;
       }
     }
+    this.#drawCube();
     this.#drawDice();
     this.#drawMarks();
     this.#describe();
@@ -341,6 +348,22 @@ export class Board {
   #die(n: number, i: number, side: Side, transform = ''): string {
     const x = this.#diceX(side) + (i ? 23 : -23);
     return `<g transform="translate(${x} ${this.#shape.H / 2}) ${transform}">${die(n, 40, -20, -20, side)}</g>`;
+  }
+
+  /** Shows the doubling cube on the bar: in the middle while anyone can use it, else at its owner's edge. */
+  cube(cube?: Cube & { offered?: boolean }): void {
+    this.#cube = cube;
+    this.#drawCube();
+    this.#describe();
+  }
+
+  #drawCube(): void {
+    if (!this.#cube) return this.#cubeEl.replaceChildren();
+    const { value, owner = 0, offered } = this.#cube;
+    const { H, BAR_X } = this.#shape;
+    const y = H / 2 + owner * (H / 2 - 12.5);
+    const ring = offered ? `<rect x="${BAR_X - 18}" y="${y - 18}" width="36" height="36" rx="9" fill="#072a33" stroke="#ffd84d" stroke-width="2" stroke-dasharray="4 3"/>` : '';
+    this.#cubeEl.innerHTML = `<g${this.#turned ? ` transform="rotate(180 ${BAR_X} ${y})"` : ''}>${ring}${cube(value, offered ? 28 : 21, BAR_X, y)}</g>`;
   }
 
   #drawDice(): void {
@@ -423,7 +446,7 @@ export class Board {
       if (count(side, 'off')) on.push(count(side, 'off') === CHECKERS ? 'all borne off' : `${count(side, 'off')} borne off`);
       return on.join(', ');
     };
-    this.#summary.textContent = `White has ${list(1, WHITE_BAR)}. Red has ${list(-1, 0)}.`;
+    this.#summary.textContent = `White has ${list(1, WHITE_BAR)}. Red has ${list(-1, 0)}.${this.#cube ? ` ${described(this.#cube)}` : ''}`;
     for (const [place, button] of this.#buttons) {
       const where = place === 'off' ? 'Bear off' : place === WHITE_BAR ? 'Bar' : `Point ${this.#seen(place)}`;
       const at = place === WHITE_BAR ? this.#seen(place) : place;

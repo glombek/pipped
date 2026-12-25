@@ -5,6 +5,7 @@ import type { Dice, Step } from '../core/rules.ts';
 import { SCORING, markFor } from '../core/scoring.ts';
 import type { Brain } from '../engine/brain.ts';
 import { cost, weigh, type Verdict, type Way } from '../engine/tutor.ts';
+import type { Tip } from './cube.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
 import { endpoints, type Mover } from './mover.ts';
@@ -25,6 +26,19 @@ interface Lesson {
   ways: Map<string, Step[]>;
   /** Asks for the same move again, without rolling. */
   again: () => void;
+}
+
+/** A choice about the doubling cube, made before rolling or when offered a double. */
+interface Dilemma<Advice, Choice extends string> {
+  advice: () => Promise<Advice>;
+  /** Shown as soon as it's known, if there's something to say. */
+  tip: (advice: Advice) => Tip<Choice> | undefined;
+  /** Why not to make a choice, if it's a bad one. */
+  wrong?: (advice: Advice, choice: Choice) => Tip<Choice> | undefined;
+  /** What each button says, the likelier choice last. */
+  labels: Record<Choice, string>;
+  /** On the cube. */
+  value: number;
 }
 
 const thousandths = (way: Way): number => Math.round(way.win * 1000);
@@ -91,6 +105,55 @@ export class Tutor {
       this.#lesson?.stop();
       say.textContent = error instanceof Unavailable ? 'You’re offline, and the tutor isn’t saved on your device yet.' : 'Sorry, the tutor isn’t working.';
     }
+  }
+
+  /** Advises about the cube if the tutor is on, or once it's turned on. What it returns takes each press, and calls `choose` with the final choice. */
+  consider<Advice, Choice extends string>({ advice, tip, wrong, labels, value }: Dilemma<Advice, Choice>, choose: (choice: Choice) => void): (choice: Choice) => void {
+    let found: Promise<Advice | undefined> | undefined;
+    // Without an answer, the choice is simply theirs.
+    const find = () => (found ??= advice().catch(() => undefined));
+    /** Once it has spoken, whatever they choose is final. */
+    let spoken = false;
+    let over = false;
+
+    const finish = (choice: Choice) => {
+      if (over) return;
+      over = true;
+      this.#lesson = undefined;
+      this.#switch.disabled = false;
+      this.#prompt.hidden = false;
+      choose(choice);
+    };
+    const speak = ({ title, why, best }: Tip<Choice>) => {
+      spoken = true;
+      this.#news.helped();
+      const heading = h('h1', { tabindex: '-1' }, title);
+      this.#prompt.hidden = true;
+      const choices = Object.entries<string>(labels).map(([choice, label]) => button(label, () => finish(choice as Choice), choice === best ? 'main' : 'second'));
+      this.#panel.replaceChildren(h('div', { class: 'verdict' }, draw.cubeMark(value), h('div', {}, heading, h('p', {}, why))), h('div', { class: 'pair even' }, ...choices));
+      heading.focus({ preventScroll: true });
+    };
+    const start = async () => {
+      const known = await find();
+      const said = known && tip(known);
+      if (said && this.#on && !over && !spoken) speak(said);
+    };
+    this.#lesson = { start: () => void start(), stop: () => undefined };
+    if (this.#on) void start();
+
+    return async (choice) => {
+      if (!this.#on || spoken) return finish(choice);
+      const { say } = this.#mover;
+      this.#switch.disabled = true;
+      const slow = setTimeout(() => (say.textContent = 'The tutor is thinking…'), 250);
+      const known = await find();
+      clearTimeout(slow);
+      // A tip that has just appeared deserves to be read first.
+      if (over || spoken) return;
+      const against = known && wrong?.(known, choice);
+      if (against) speak(against);
+      else finish(choice);
+    };
   }
 
   /** Checks a move if the tutor is on, or once it's turned on. What it returns takes each confirmed move, and calls `play` with the final one. */

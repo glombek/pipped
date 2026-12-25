@@ -40,7 +40,7 @@ export class FreePlay extends Casual {
     return this.chosen('level', LABELS, 'medium');
   }
 
-  protected fresh = (): Match => begin(this.#people ? undefined : this.#level, localDay(), { ...this.length, ...(!this.#people && this.tutored) });
+  protected fresh = (): Match => begin(this.#people ? undefined : this.#level, localDay(), { ...this.length, ...this.cubed, ...(!this.#people && this.tutored) });
   protected detail = ({ level }: Match): string => (level ? LABELS[level] : OPPONENTS.pass);
   protected needsBrain = ({ level }: Match): boolean => level !== undefined;
   protected override opposite({ level }: Match): boolean {
@@ -63,7 +63,8 @@ export class FreePlay extends Casual {
         ...(current ? [button(`Carry on with your ${current.level ? `${LABELS[current.level]} ` : ''}${kind}`, () => this.carryOn(current))] : []),
         h('div', { class: 'settings' },
           people ? seating((changed) => this.choice('seats', 'How you’re sitting', SEATS, 'side', changed), () => this.#seats) : this.#levels(),
-          this.lengths()),
+          this.lengths(),
+          this.doubling()),
         h('div', { class: 'actions' },
           button(current ? 'Start again' : 'Play', () => void this.play(this.fresh()), current ? 'second' : 'main'),
           button('How it works', () => this.#help(), 'quiet')));
@@ -99,6 +100,7 @@ export class FreePlay extends Casual {
       h('p', {}, 'Play White against the computer, or pass to play with someone in the same room. Each side moves from their own 24 point down to 1 and then off the board, in opposite directions. The first to bear off all 15 checkers wins.'),
       tapping(),
       this.matchHelp(),
+      ...this.cubeHelp(),
       ...passHelp(),
       h('p', {}, h('strong', {}, 'Computer: '), 'Easy makes plenty of mistakes. Medium makes small ones. Hard always plays the best move it can find.'),
       this.tutorHelp(),

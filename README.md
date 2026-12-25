@@ -31,7 +31,7 @@ npm run test:engine  # compares the app's rules with wildbg's over 100,000 posit
 
 ## The computer player
 
-Preloaded dice and Free play need no challenge files. Free play is against the computer, or pass to play with someone in the same room: one game, or a match to 3, 5 or 7 points, with a tutor if you like. `src/engine` runs wildbg's networks in the browser from `public/engine`, packed by `node scripts/nets.ts`.
+Preloaded dice and Free play need no challenge files. Free play is against the computer, or pass to play with someone in the same room: one game, or a match to 3, 5 or 7 points, with a tutor and a doubling cube if you like. `src/engine` runs wildbg's networks in the browser from `public/engine`, packed by `node scripts/nets.ts`.
 
 ```shell
 npm run test:computer                              # compares it with wildbg (slow: about 15 positions a second)
