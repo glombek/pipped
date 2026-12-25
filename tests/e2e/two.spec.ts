@@ -1,3 +1,4 @@
+import { notation } from '../../src/core/notation.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { decode, encode, flip, off } from '../../src/core/position.ts';
 import { Turn, findPlay } from '../../src/core/rules.ts';
@@ -378,12 +379,14 @@ for (const phone of ['Android', 'iPhone']) {
     await expect(page.getByText(/^Red rolled/)).toBeVisible();
     const match = await saved(page);
     const at = flip(position(match));
-    for (const { from, to } of [...new Turn(at, match.rolls[1]!).results().values()][0]!) {
+    const steps = [...new Turn(at, match.rolls[1]!).results().values()][0]!;
+    for (const [i, { from, to }] of steps.entries()) {
       const source = place(page, -1, from);
       if (!/Selected$/.test((await source.getAttribute('aria-label')) ?? '')) await tap(source);
       await expect(source).toHaveAccessibleName(/Selected$/);
       await tap(place(page, -1, to));
-      await expect(page.getByText(new RegExp(`${to}.*(Confirm|left|use)`))).toBeVisible();
+      // Exactly this many moves, so the next tap can't come before this one has counted.
+      await expect.poll(async () => (await page.locator('.say').textContent())!.split(/ played|\. /)[0]).toBe(notation(steps.slice(0, i + 1)));
     }
     await tap(button(page, 'Confirm move'));
     await turn(page, 'White');

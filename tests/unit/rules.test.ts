@@ -102,9 +102,12 @@ describe('tapping a destination', () => {
   test('offers both dice with one checker', () => {
     expect([...new Turn(START, [6, 5]).destinations(24).keys()].sort()).toEqual([13, 18]);
   });
-  test('leaves the choice to the player when one route hits and the other does not', () => {
-    const turn = new Turn(board({ 10: 1, 6: 2 }, { 8: 1 }), [2, 1]);
-    expect([...turn.destinations(10).keys()].sort()).toEqual([8, 9]);
+  test('takes the route that hits, whichever die that needs first', () => {
+    for (const blot of [8, 9]) {
+      const found = new Turn(board({ 10: 1, 6: 2 }, { [blot]: 1 }), [2, 1]).destinations(10);
+      expect([...found.keys()].sort()).toEqual([7, 8, 9]);
+      expect(found.get(7)!.map((s) => s.to)).toEqual([blot, 7]);
+    }
   });
 });
 

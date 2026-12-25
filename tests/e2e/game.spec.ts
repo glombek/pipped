@@ -432,3 +432,13 @@ test('a lit Confirm always takes the press, once, even if the finger slips', asy
   expect(await page.evaluate(() => (window as any).presses)).toBe(1);
   await page.close();
 });
+
+test('both dice in one tap, even when that hits on the way', async ({ page }) => {
+  await turnAt(page, '......b.A.b........GG.....', [2, 1]);
+  await page.locator('[data-place="10"]').click();
+  await expect(page.locator('[data-place="7"]')).toHaveAccessibleName(/using 2 dice$/);
+  await page.locator('[data-place="7"]').click();
+  await expect(page.getByText('10/8*, 8/7. Confirm when you’re happy.')).toBeVisible();
+  await button(page, 'Undo').click();
+  await expect(page.locator('[data-place="8"]')).toHaveAccessibleName(/1 white|1 red/);
+});

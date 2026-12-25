@@ -120,12 +120,13 @@ export class Turn {
   }
 
   /**
-   * Everywhere the checker on `from` can get to, including with several dice. If two routes
-   * to the same place leave different positions, only single steps are offered, so nothing
-   * is hit or missed by surprise.
+   * Everywhere the checker on `from` can get to, including with several dice. Of two
+   * routes to the same place, it takes the one that hits more. The player sees it happen, and
+   * can undo it to go the other way a step at a time.
    */
   destinations(from: number): Map<number, Step[]> {
-    const routes = new Map<number, { path: Step[]; end: string }[]>();
+    const routes = new Map<number, Step[]>();
+    const hits = (path: Step[]): number => path.filter((s) => s.hit).length;
     const walk = (position: Position, dice: number[], at: number, path: Step[]): void => {
       const steps = this.#options(position, dice)
         .filter((s) => s.from === at)
@@ -133,18 +134,13 @@ export class Turn {
       for (const step of steps) {
         const next = applyStep(position, step);
         const longer = [...path, step];
-        const known = routes.get(step.to) ?? [];
-        routes.set(step.to, [...known, { path: longer, end: encode(next) }]);
+        const known = routes.get(step.to);
+        if (!known || longer.length < known.length || (longer.length === known.length && hits(longer) > hits(known))) routes.set(step.to, longer);
         if (step.to !== OFF) walk(next, without(dice, step.die), step.to, longer);
       }
     };
     walk(this.position, this.remaining, from, []);
-    const result = new Map<number, Step[]>();
-    for (const [to, found] of routes) {
-      const shortest = found.reduce((a, b) => (b.path.length < a.path.length ? b : a));
-      if (shortest.path.length === 1 || found.every((r) => r.end === shortest.end)) result.set(to, shortest.path);
-    }
-    return result;
+    return routes;
   }
 
   /** Every legal finished position, each with one way of playing it. */
