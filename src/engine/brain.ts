@@ -2,7 +2,8 @@ import { Unavailable } from '../challenges/load.ts';
 import type { Dice } from '../core/rules.ts';
 import { FILE } from './net.ts';
 import type { Level } from './player.ts';
-import type { Answer, Ask } from './worker.ts';
+import type { Way } from './tutor.ts';
+import type { Answer, Ask, Kind, Questions } from './worker.ts';
 
 /** Kept apart from the app's own files, so updating the app doesn't download it again. */
 const CACHE = 'pipped-engine-v1';
@@ -23,7 +24,7 @@ export async function engineFile(base: string): Promise<ArrayBuffer> {
 export class Brain {
   #base: string;
   #worker: Promise<Worker> | undefined;
-  #waiting = new Map<number, { resolve: (end: string) => void; reject: (error: Error) => void }>();
+  #waiting = new Map<number, { resolve: (answer: Answer['answer']) => void; reject: (error: Error) => void }>();
   #asked = 0;
 
   constructor(base: string) {
@@ -45,7 +46,7 @@ export class Brain {
     const file = await engineFile(this.#base);
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => {
-      this.#waiting.get(data.id)?.resolve(data.end);
+      this.#waiting.get(data.id)?.resolve(data.answer);
       this.#waiting.delete(data.id);
     });
     worker.addEventListener('error', () => {
@@ -59,13 +60,21 @@ export class Brain {
   }
 
   /** The computer's turn, with positions from its own side. */
-  async choose(position: string, dice: Dice, level: Level, chance: number): Promise<string> {
+  choose = (position: string, dice: Dice, level: Level, chance: number): Promise<string> => this.#ask('move', { position, dice, level, chance });
+
+  /** The best ways to play a roll, best first, from the mover's own side. */
+  leading = (position: string, dice: Dice): Promise<Way[]> => this.#ask('leading', { position, dice });
+
+  /** How good one way of playing is, from the mover's own side. */
+  look = (end: string): Promise<Way> => this.#ask('look', { end });
+
+  async #ask<K extends Kind>(kind: K, question: Questions[K][0]): Promise<Questions[K][1]> {
     await this.ready();
     const worker = await this.#worker!;
     const id = ++this.#asked;
     return new Promise((resolve, reject) => {
-      this.#waiting.set(id, { resolve, reject });
-      worker.postMessage({ id, position, dice, level, chance } satisfies Ask);
+      this.#waiting.set(id, { resolve: resolve as (answer: Answer['answer']) => void, reject });
+      worker.postMessage({ id, kind, ...question } as Ask);
     });
   }
 }

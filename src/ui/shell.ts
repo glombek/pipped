@@ -49,6 +49,13 @@ export abstract class Shell {
 
 export const percent = (thousandths: number): string => `${(thousandths / 10).toFixed(1)}%`;
 
+/** A chance of winning, in thousandths, with what it belongs to. */
+export function winBar(label: string, move: string, win: number, kind: Mark): HTMLElement {
+  const fill = h('div', { class: `fill ${kind}` });
+  fill.style.width = percent(win);
+  return h('div', {}, h('p', { class: 'bar-label' }, h('span', {}, `${label} `, h('strong', {}, move)), h('strong', {}, percent(win))), h('div', { class: 'bar' }, fill));
+}
+
 /** At the top of every screen, and the way back to the list of games. */
 export const brand = () => h('p', { class: 'brand' }, h('a', { href: './' }, draw.backIcon(), h('strong', {}, 'Pipped'), h('span', {}, 'daily backgammon')));
 

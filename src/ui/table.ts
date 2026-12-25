@@ -8,6 +8,7 @@ import { Board } from './board.ts';
 import { h, wait } from './dom.ts';
 import { Mover, endpoints } from './mover.ts';
 import { button, header } from './shell.ts';
+import { Tutor } from './tutor.ts';
 
 const PAUSE = 700;
 /** Said the usual way, higher die first. */
@@ -23,6 +24,7 @@ export class Table {
   #save: () => void;
   #mover = new Mover((end) => this.#answer(end));
   #answer: (end: string) => void = () => undefined;
+  #tutor: Tutor | undefined;
   #title = h('h1', { tabindex: '-1' });
   #panel = h('div', { class: 'below' });
   /** Once checkers can come off, there's room for them until the end. */
@@ -34,6 +36,7 @@ export class Table {
     this.#brain = brain;
     this.#save = save;
     const prompt = h('div', { class: 'prompt' }, this.#title, this.#mover.say);
+    if (match.tutor) this.#tutor = new Tutor(brain, this.#mover, prompt, this.#panel);
     this.parts = [h('div', { class: 'head' }, header(name, detail), prompt), this.#mover.board.el, this.#panel];
   }
 
@@ -84,7 +87,9 @@ export class Table {
       this.#answer = answer;
       if (!stuck) {
         this.#tray ||= [...ways.values()].some((steps) => steps.some((s) => s.to === OFF));
-        this.#mover.ask({ position: at, dice }, this.#tray, opening.trimEnd().replace(/[^.]$/, '$&.'), undefined, true);
+        const ask = (roll: boolean) => this.#mover.ask({ position: at, dice }, this.#tray, opening.trimEnd().replace(/[^.]$/, '$&.'), undefined, roll);
+        if (this.#tutor) this.#answer = this.#tutor.watch({ position: at, dice, side: 1, ways, again: () => ask(false) }, answer);
+        ask(true);
         return;
       }
       board.set(at, this.#tray);

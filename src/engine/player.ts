@@ -1,6 +1,6 @@
 import type { Dice } from '../core/rules.ts';
 import { results, turned } from './moves.ts';
-import type { Judge, Pips } from './net.ts';
+import type { Judge, Odds, Pips } from './net.ts';
 
 export const LEVELS = {
   /** Often plays a move that costs a little, and sometimes one that costs a lot. */
@@ -29,19 +29,29 @@ export function glance(judge: Judge, pips: Pips, [a, b]: Dice): Move[] {
     .sort(best);
 }
 
-/** What a position is worth after moving there, averaged over the other player's best answer to each roll. */
-export function lookAhead(judge: Judge, moved: Pips): number {
+/** The moves worth looking at again. */
+export const promising = (moves: readonly Move[]): Move[] => moves.slice(0, DEEPER).filter((m) => moves[0]!.equity - m.equity <= CLOSE);
+
+export const lookAhead = (judge: Judge, moved: Pips): number => oddsAhead(judge, moved).equity;
+
+/** The odds for the player who has just moved there, averaged over the other player's best answer to each roll. */
+export function oddsAhead(judge: Judge, moved: Pips): Odds {
   const theirs = turned(moved);
-  if (!moved.some((n) => n > 0)) return -judge.equity(theirs);
-  let total = 0;
+  if (!moved.some((n) => n > 0)) return { equity: -judge.equity(theirs), win: 1 };
+  const total = { equity: 0, win: 0 };
   for (let a = 1; a <= 6; a++) {
     for (let b = a; b <= 6; b++) {
-      let worst = Infinity;
-      for (const end of results(theirs, a, b)) worst = Math.min(worst, judge.equity(turned(end)));
-      total += worst * (a === b ? 1 : 2);
+      let worst: Odds = { equity: Infinity, win: 0 };
+      for (const end of results(theirs, a, b)) {
+        const odds = judge.odds(turned(end));
+        if (odds.equity < worst.equity) worst = odds;
+      }
+      const times = a === b ? 1 : 2;
+      total.equity += worst.equity * times;
+      total.win += worst.win * times;
     }
   }
-  return total / 36;
+  return { equity: total.equity / 36, win: total.win / 36 };
 }
 
 /**
@@ -53,7 +63,7 @@ export function choose(judge: Judge, pips: Pips, dice: Dice, level: Level, chanc
   const top = moves[0]!;
   const { spread, limit } = LEVELS[level];
   if (spread === 0) {
-    const close = moves.slice(0, DEEPER).filter((m) => top.equity - m.equity <= CLOSE);
+    const close = promising(moves);
     if (close.length < 2) return top.pips;
     return close.map(({ pips: end }) => ({ pips: end, equity: lookAhead(judge, end) })).sort(best)[0]!.pips;
   }

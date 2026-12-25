@@ -11,6 +11,12 @@ export type Pips = Int8Array;
 export const FILE = 'engine/nets-1.bin';
 export const LAYERS = { contact: [202, 300, 250, 200, 6], race: [186, 300, 250, 200, 6] } as const;
 
+/** Points a game on average, and the chance of winning from 0 to 1, both for the same player. */
+export interface Odds {
+  equity: number;
+  win: number;
+}
+
 interface Layer {
   weights: Float32Array;
   bias: Float32Array;
@@ -38,8 +44,8 @@ class Net {
     }
   }
 
-  /** Points a game for the player on turn. `fill` sets the inputs, which start at zero. */
-  equity(fill: (input: Float32Array) => void): number {
+  /** For the player on turn. `fill` sets the inputs, which start at zero. */
+  odds(fill: (input: Float32Array) => void): Odds {
     let input = this.#input;
     input.fill(0);
     fill(input);
@@ -63,7 +69,10 @@ class Net {
     const e = Array.from(input, (y) => Math.exp(y - top));
     const [win, winGammon, winBackgammon, lose, loseGammon, loseBackgammon] = e as [number, number, number, number, number, number];
     const sum = e.reduce((a, b) => a + b);
-    return (win - lose + 2 * (winGammon - loseGammon) + 3 * (winBackgammon - loseBackgammon)) / sum;
+    return {
+      equity: (win - lose + 2 * (winGammon - loseGammon) + 3 * (winBackgammon - loseBackgammon)) / sum,
+      win: (win + winGammon + winBackgammon) / sum,
+    };
   }
 }
 
@@ -94,8 +103,10 @@ export class Judge {
     if (at !== halves.length) throw new Error('Damaged engine file');
   }
 
-  /** Points a game, on average, for the player on turn before they roll. */
-  equity(pips: Pips): number {
+  equity = (pips: Pips): number => this.odds(pips).equity;
+
+  /** For the player on turn, before they roll. */
+  odds(pips: Pips): Odds {
     let mine = 0;
     let theirs = 0;
     let last = 0;
@@ -110,10 +121,10 @@ export class Judge {
         if (first === 26) first = i;
       }
     }
-    if (mine === 0) return worth(pips, theirs, 0, 6);
-    if (theirs === 0) return -worth(pips, mine, 19, 25);
+    if (mine === 0) return { equity: worth(pips, theirs, 0, 6), win: 1 };
+    if (theirs === 0) return { equity: -worth(pips, mine, 19, 25), win: 0 };
     const net = last > first ? this.#contact : this.#race;
-    return net.equity((input) => {
+    return net.odds((input) => {
       input[0] = 15 - mine;
       input[1] = 15 - theirs;
       if (net === this.#contact) {
