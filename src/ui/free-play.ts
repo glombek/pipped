@@ -40,7 +40,7 @@ export class FreePlay extends Casual {
     return this.chosen('level', LABELS, 'medium');
   }
 
-  protected fresh = (): Match => begin(this.#people ? undefined : this.#level, localDay(), { ...this.length, ...this.tutored });
+  protected fresh = (): Match => begin(this.#people ? undefined : this.#level, localDay(), { ...this.length, ...(!this.#people && this.tutored) });
   protected detail = ({ level }: Match): string => (level ? LABELS[level] : OPPONENTS.pass);
   protected needsBrain = ({ level }: Match): boolean => level !== undefined;
   protected override opposite({ level }: Match): boolean {
@@ -63,8 +63,7 @@ export class FreePlay extends Casual {
         ...(current ? [button(`Carry on with your ${current.level ? `${LABELS[current.level]} ` : ''}${kind}`, () => this.carryOn(current))] : []),
         h('div', { class: 'settings' },
           people ? seating((changed) => this.choice('seats', 'How you’re sitting', SEATS, 'side', changed), () => this.#seats) : this.#levels(),
-          this.lengths(),
-          this.tutorChoice(people ? 'Checks both players’ moves.' : 'Checks your moves. Wins aren’t counted.')),
+          this.lengths()),
         h('div', { class: 'actions' },
           button(current ? 'Start again' : 'Play', () => void this.play(this.fresh()), current ? 'second' : 'main'),
           button('How it works', () => this.#help(), 'quiet')));
@@ -110,20 +109,20 @@ export class FreePlay extends Casual {
     );
   }
 
-  protected override ended({ level, tutor }: Match, end: Outcome): void {
-    if (!level || tutor) return;
+  protected override ended({ level, helped }: Match, end: Outcome): void {
+    if (!level || helped) return;
     const [won, played] = this.#tally(level);
     this.store.write(`${this.key}:tally:${level}`, `${won + (end.winner === 1 ? 1 : 0)}/${played + 1}`);
   }
 
   protected after(match: Match, end: Outcome): (Node | false)[] {
-    const { level, race, tutor } = match;
+    const { level, race, helped } = match;
     const over = !betweenGames(match, end);
     if (!level) return [this.again(match, end), over && button('Change how you sit', () => this.home(), 'second')];
     const [won, played] = this.#tally(level);
     return [
-      h('p', {}, tutor
-        ? 'You had the tutor, so this game doesn’t count towards your wins.'
+      h('p', {}, helped
+        ? 'The tutor helped, so this game doesn’t count towards your wins.'
         : `${race ? 'Counting every game, you’ve' : 'You’ve'} won ${won} of ${played} on ${LABELS[level]}.`),
       this.again(match, end),
       over && button('Change the level', () => this.home(), 'second'),

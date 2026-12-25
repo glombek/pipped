@@ -1,3 +1,4 @@
+import { Unavailable } from '../challenges/load.ts';
 import { notation } from '../core/notation.ts';
 import { encode, flip, type Position, type Side } from '../core/position.ts';
 import type { Dice, Step } from '../core/rules.ts';
@@ -8,6 +9,13 @@ import { h } from './dom.ts';
 import * as draw from './drawings.ts';
 import { endpoints, type Mover } from './mover.ts';
 import { button, percent, winBar } from './shell.ts';
+
+interface News {
+  /** Someone has turned it on or off for their own moves. */
+  turned: (side: Side, on: boolean) => void;
+  /** It has given something away. */
+  helped: () => void;
+}
 
 interface Lesson {
   /** From the mover's own side, as `flip` gives it for Red. So are the ends of `ways` and those passed around. */
@@ -30,29 +38,78 @@ export class Tutor {
   /** Under the board. */
   #panel: HTMLElement;
 
-  constructor(brain: Brain, mover: Mover, prompt: HTMLElement, panel: HTMLElement) {
+  #news: News;
+  #side: Side = 1;
+  #on = false;
+  #switch = h('button', { type: 'button', class: 'switch', role: 'switch', onclick: () => void this.#turn() }, 'Tutor');
+  /** Hint goes in here too. */
+  #helps = h('div', { class: 'helps' }, this.#switch);
+  /** Starts or stops checking the move being made. */
+  #lesson: { start: () => void; stop: () => void } | undefined;
+
+  constructor(brain: Brain, mover: Mover, prompt: HTMLElement, panel: HTMLElement, news: News) {
     this.#brain = brain;
     this.#mover = mover;
     this.#prompt = prompt;
     this.#panel = panel;
+    this.#news = news;
+    prompt.insertBefore(this.#helps, mover.say);
+    this.offer(undefined, false);
   }
 
-  /** Starts working out the best move, and adds the Hint button. What it returns takes each confirmed move, and calls `play` with the final one. */
+  /** Sets the switch for whoever's turn it is, or puts it away. */
+  offer(side: Side | undefined, on: boolean): void {
+    // Keeps its space, so nothing jumps between turns.
+    this.#helps.classList.toggle('away', side === undefined);
+    this.#side = side ?? this.#side;
+    this.#set(on);
+  }
+
+  #set(on: boolean): void {
+    this.#on = on;
+    this.#switch.setAttribute('aria-checked', String(on));
+  }
+
+  async #turn(): Promise<void> {
+    const { say } = this.#mover;
+    const on = !this.#on;
+    const side = this.#side;
+    this.#set(on);
+    this.#news.turned(side, on);
+    if (!on) {
+      say.textContent = 'Tutor off.';
+      return this.#lesson?.stop();
+    }
+    say.textContent = 'The tutor will stop you before a blunder.';
+    this.#lesson?.start();
+    try {
+      await this.#brain.ready();
+    } catch (error) {
+      if (!this.#on || side !== this.#side) return;
+      this.#set(false);
+      this.#news.turned(side, false);
+      this.#lesson?.stop();
+      say.textContent = error instanceof Unavailable ? 'You’re offline, and the tutor isn’t saved on your device yet.' : 'Sorry, the tutor isn’t working.';
+    }
+  }
+
+  /** Checks a move if the tutor is on, or once it's turned on. What it returns takes each confirmed move, and calls `play` with the final one. */
   watch({ position, dice, side, ways, again }: Lesson, play: (end: string) => void): (end: string) => void {
     const { board, say, controls } = this.#mover;
-    // A tutor that fails just stays quiet, so the game can go on.
-    const leads = this.#brain.leading(encode(position), dice).catch(() => []);
+    let leads: Promise<Way[]> | undefined;
     /** Changes with every press, so a late answer or animation is ignored. */
     let pressed = 0;
 
     const finish = (end: string) => {
-      pressed++;
-      hint.remove();
+      stop();
+      this.#lesson = undefined;
+      this.#switch.disabled = false;
       this.#prompt.hidden = false;
       play(end);
     };
     const retry = () => {
       pressed++;
+      this.#switch.disabled = false;
       this.#prompt.hidden = false;
       this.#panel.replaceChildren(...controls);
       again();
@@ -62,6 +119,7 @@ export class Tutor {
     const patiently = async <T>(work: Promise<T>, words: string): Promise<{ done: T } | undefined> => {
       const mine = ++pressed;
       this.#mover.stop();
+      this.#switch.disabled = true;
       const slow = setTimeout(() => mine === pressed && (say.textContent = words), 250);
       const done = await work;
       clearTimeout(slow);
@@ -69,6 +127,7 @@ export class Tutor {
     };
     const mark = (steps: Step[]) => board.choose({ actions: new Map(), ...endpoints(steps) });
     const screen = (kind: 'best' | ReturnType<typeof markFor>, title: string, detail: string, ...rest: HTMLElement[]) => {
+      this.#news.helped();
       const heading = h('h1', { tabindex: '-1' }, title);
       this.#prompt.hidden = true;
       this.#panel.replaceChildren(h('div', { class: 'verdict' }, draw.mark(kind), h('div', {}, heading, h('p', {}, detail))), ...rest);
@@ -104,9 +163,9 @@ export class Tutor {
       if (mine === pressed) mark(steps);
     };
 
-    const hint = h('button', { type: 'button', class: 'hint', onclick: async () => {
+    const hint: HTMLElement = h('button', { type: 'button', class: 'hint', onclick: async () => {
       board.choose({ actions: new Map() });
-      const found = await patiently(leads, 'Looking for the best move…');
+      const found = await patiently(leads!, 'Looking for the best move…');
       if (!found) return;
       const best = found.done[0];
       if (best && ways.has(best.end)) return void show(best);
@@ -114,15 +173,27 @@ export class Tutor {
       retry();
       say.textContent = 'Sorry, no hint this time.';
     } }, 'Hint');
-    this.#prompt.insertBefore(hint, say);
+
+    const start = () => {
+      // Worked out while the player thinks. A tutor that fails just stays quiet, so the game can go on.
+      leads ??= this.#brain.leading(encode(position), dice).catch(() => []);
+      this.#switch.before(hint);
+    };
+    const stop = () => {
+      pressed++;
+      hint.remove();
+    };
+    this.#lesson = { start, stop };
+    if (this.#on) start();
 
     const check = async (end: string): Promise<Verdict | undefined> => {
-      const found = await leads;
+      const found = await leads!;
       if (!found.length) return undefined;
       const chosen = found.find((way) => way.end === end) ?? (await this.#brain.look(end).catch(() => undefined));
       return chosen && weigh(found, chosen);
     };
     return async (end) => {
+      if (!this.#on) return finish(end);
       const checked = await patiently(check(end), 'Checking your move…');
       if (!checked) return;
       const verdict = checked.done;

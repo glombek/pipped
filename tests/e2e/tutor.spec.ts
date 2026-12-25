@@ -24,7 +24,7 @@ const GOOD = '.B...bd.b...Ee...C.E....b.';
 const BAD = '.B.a.ac.c...Ee...C.E....b.';
 
 /** Opens a game at White's turn. */
-async function open(page: Page, extra: object = { tutor: true }, at = START, dice = roll): Promise<void> {
+async function open(page: Page, extra: object = { tutor: [1] }, at = START, dice = roll): Promise<void> {
   const match = { schema: 1, level: 'easy', ...extra, startedOn: '2026-12-24', rolls: [[6, 1], [2, 1], dice], ends: [START, at] };
   await page.goto('free-play');
   await page.evaluate(([k, m]) => localStorage.setItem(k!, m!), [FREE, JSON.stringify(match)]);
@@ -35,6 +35,7 @@ async function carryOn(page: Page): Promise<void> {
   await button(page, 'Carry on with your Easy game').click();
   await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
 }
+const toggle = (page: Page) => page.getByRole('switch', { name: 'Tutor' });
 const paused = (page: Page) => page.getByRole('heading', { name: 'Big blunder' });
 const played = (page: Page) => expect.poll(async () => (await saved(page)).ends[2]);
 
@@ -120,6 +121,7 @@ test('closing the app part way keeps the roll and the tutor', async ({ page }) =
 
 test('without the tutor, nothing is checked', async ({ page }) => {
   await open(page, {});
+  await expect(toggle(page)).not.toBeChecked();
   await expect(button(page, 'Hint')).toHaveCount(0);
   await playMove(page, turn, BAD);
   await played(page).toBe(BAD);
@@ -128,12 +130,12 @@ test('without the tutor, nothing is checked', async ({ page }) => {
 
 test('Preloaded dice never has a tutor', async ({ page }) => {
   await page.goto('free-play');
-  await button(page, 'Tutor on').click();
+  await page.evaluate(() => localStorage.setItem('pipped:free-play:tutor', 'on'));
   await page.goto('preloaded-dice');
-  await expect(button(page, /Tutor/)).toHaveCount(0);
   await button(page, 'Play game #1').click();
   await expect(page.getByRole('heading', { name: 'Your turn' })).toBeVisible();
   await expect(button(page, 'Hint')).toHaveCount(0);
+  await expect(toggle(page)).toHaveCount(0);
 });
 
 test('if the tutor fails, the game goes on', async ({ page }) => {
@@ -152,25 +154,63 @@ test('if the tutor fails, the game goes on', async ({ page }) => {
   await expect.poll(async () => (await saved(page)).ends.length).toBe(4);
 });
 
-test('the choice is remembered, and a game with the tutor isn’t counted', async ({ page }) => {
-  await page.goto('free-play');
-  await expect(button(page, 'Tutor off')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Tutor on').click();
-  await expect(page.getByText(/Wins aren’t counted/)).toBeVisible();
-  await page.reload();
-  await expect(button(page, 'Tutor on')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Play').click();
-  await expect.poll(async () => (await saved(page))?.tutor).toBe(true);
+test('turned on and off part way through a move, without losing it', async ({ page }) => {
+  await open(page, {});
+  await page.locator('[data-place="6"]').click();
+  await page.locator('[data-place="3"]').click();
+  await toggle(page).click();
+  await expect(toggle(page)).toBeChecked();
+  await expect(button(page, 'Hint')).toBeVisible();
+  await expect(button(page, 'Undo')).toBeEnabled();
+  expect((await saved(page)).tutor).toEqual([1]);
+  await page.locator('[data-place="6"]').click();
+  await page.locator('[data-place="5"]').click();
+  await button(page, 'Confirm move').click();
+  await expect(paused(page)).toBeVisible();
+  await button(page, 'Try again').click();
+  await toggle(page).click();
+  await expect(button(page, 'Hint')).toHaveCount(0);
+  await playMove(page, turn, BAD);
+  await played(page).toBe(BAD);
+  await expect(page.locator('.verdict')).toHaveCount(0);
+});
 
-  await open(page, { tutor: true }, '.a...................O....', [6, 5]);
-  await playMove(page, { position: decode('.a...................O....'), dice: [6, 5] }, '.....................O....');
-  await expect(page.getByRole('heading', { name: 'You won a gammon!' })).toBeVisible();
-  await expect(page.getByText('You had the tutor, so this game doesn’t count towards your wins.')).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('pipped:free-play:tally:easy'))).toBeNull();
-  await page.evaluate(() => localStorage.setItem('pipped:free-play:tutor', 'off'));
-  await button(page, 'Play again').click();
-  await expect.poll(async () => (await saved(page)).rolls.length).toBeLessThan(3);
-  expect((await saved(page)).tutor).toBe(true);
+test('stays on for the next game, and is away during the computer’s turn', async ({ page }) => {
+  await page.goto('free-play');
+  await button(page, 'Play').click();
+  await expect(toggle(page).or(page.getByRole('heading', { name: 'Computer’s turn' })).first()).toBeVisible();
+  await toggle(page).click();
+  await expect(toggle(page)).toBeChecked();
+  await page.reload();
+  await button(page, 'Start again').click();
+  await expect.poll(async () => (await saved(page)).tutor).toEqual([1]);
+  await expect(toggle(page)).toBeChecked();
+});
+
+const LAST = '.a...................O....';
+for (const [name, extra, words] of [
+  ['a game where the tutor helped isn’t counted', { tutor: [1], helped: true }, 'The tutor helped, so this game doesn’t count towards your wins.'],
+  ['a game where it never had to is', { tutor: [1] }, 'You’ve won 1 of 1 on Easy.'],
+  ['a game saved when the tutor was for the whole game isn’t', { tutor: true }, 'The tutor helped, so this game doesn’t count towards your wins.'],
+] as const) {
+  test(name, async ({ page }) => {
+    await open(page, extra, LAST, [6, 5]);
+    await playMove(page, { position: decode(LAST), dice: [6, 5] }, '.....................O....');
+    await expect(page.getByText(words)).toBeVisible();
+    await button(page, 'Play again').click();
+    await expect.poll(async () => (await saved(page)).rolls.length).toBeLessThan(3);
+    const next = await saved(page);
+    expect(next.tutor).toEqual([1]);
+    expect(next.helped).toBeUndefined();
+  });
+}
+
+test('hints and warnings both mean the tutor helped', async ({ page }) => {
+  await open(page);
+  expect((await saved(page)).helped).toBeUndefined();
+  await button(page, 'Hint').click();
+  await expect(page.getByText('Best is 8/5, 6/5')).toBeVisible();
+  expect((await saved(page)).helped).toBe(true);
 });
 
 for (const [width, height] of [[390, 780], [360, 640], [320, 568], [667, 320], [844, 390]] as const) {
@@ -187,6 +227,8 @@ for (const [width, height] of [[390, 780], [360, 640], [320, 568], [667, 320], [
     };
     await open(page);
     await fits('Hint', 'Undo', 'Confirm move');
+    const box = (await toggle(page).boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
     await enterMove(page, turn, BAD);
     await fits('Confirm move', 'Hint', 'Undo');
     await button(page, 'Confirm move').click();

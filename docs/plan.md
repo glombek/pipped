@@ -256,9 +256,9 @@ Free play can be one game, with either opponent, or a match to 3, 5 or 7 points.
 
 ### Tutor
 
-Free play can have a tutor, for either opponent, chosen before the game, remembered, and saved with it. It uses the computer's Hard judgement: the most promising moves, and always the one played, are compared by looking one roll ahead. A move that costs more than `smallUpTo` pauses the game with Try again, Show the best move and Play it anyway. Hint shows the best move for the current roll.
+Free play has a Tutor switch beside the heading, which can be turned on or off during any turn. In Pass to play each side has its own (`tutor` in the saved game lists the sides it's on for). Against the computer it's remembered for the next game. It uses the computer's Hard judgement: the most promising moves, and always the one played, are compared by looking one roll ahead. A move that costs more than `smallUpTo` pauses the game with Try again, Show the best move and Play it anyway. Hint shows the best move for the current roll.
 
-It starts working when the roll is shown, in the background, and knows nothing about later rolls. If it fails, the game goes on without it. It judges by ordinary points, not the match score. Games with the tutor don't count in the Free play tally, and Preloaded dice never has one. The code is in `src/engine/tutor.ts` (judging) and `src/ui/tutor.ts` (screens).
+It starts working when the roll is shown, or when it's turned on, in the background, and knows nothing about later rolls. If it fails, the game goes on without it. It judges by ordinary points, not the match score. A game in which it stopped a move or gave a hint (`helped`) doesn't count in the Free play tally, and Preloaded dice never has one. The code is in `src/engine/tutor.ts` (judging) and `src/ui/tutor.ts` (screens).
 
 **Not built:** doubling cube, manual dice, drag and drop, sound.
 

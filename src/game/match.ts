@@ -8,8 +8,10 @@ export interface Match {
   schema: 1;
   /** How well the computer plays Red. Left out when Red is a person. */
   level?: Level;
-  /** The tutor checks each move before it's final. */
-  tutor?: true;
+  /** Whose moves the tutor is checking. It can change part way through. */
+  tutor?: Side[];
+  /** The tutor has stopped a move or given a hint. */
+  helped?: true;
   /** When this game is part of a match: the points that win it, and White's and Red's before this game. */
   race?: { to: number; before: [number, number] };
   startedOn: Day;
@@ -56,10 +58,13 @@ const goodRace = ({ to, before }: NonNullable<Match['race']>): boolean =>
 export function readMatch(raw: string | null): Match | undefined {
   try {
     const m = JSON.parse(raw ?? 'null') as Match | null;
+    // For its first hour the tutor was on or off for the whole game, and any game with it wasn't counted.
+    if (m && (m.tutor as unknown) === true) Object.assign(m, { tutor: m.level ? [1] : [1, -1], helped: true });
     const ok =
       m?.schema === 1 &&
       (m.level === undefined || ['easy', 'medium', 'hard'].includes(m.level)) &&
-      (m.tutor === undefined || m.tutor === true) &&
+      (m.tutor === undefined || (Array.isArray(m.tutor) && m.tutor.every((side) => side === 1 || side === -1))) &&
+      (m.helped === undefined || m.helped === true) &&
       (m.race === undefined || goodRace(m.race)) &&
       typeof m.startedOn === 'string' &&
       Array.isArray(m.rolls) &&

@@ -25,7 +25,7 @@ describe('matches', () => {
   });
 
   test('the next game keeps the score, level and tutor, and a new match starts from nothing', () => {
-    const match = begin('hard', '2026-12-24', { tutor: true, race: race(3, 1, 0) });
+    const match = begin('hard', '2026-12-24', { tutor: [1], race: race(3, 1, 0) });
     expect(following(match, won(-1), '2026-12-25')).toEqual({ ...match, startedOn: '2026-12-25', race: race(3, 1, 1) });
     expect(following(match, won(1, 2), '2026-12-25').race).toEqual(race(3, 0, 0));
     expect(match.race).toEqual(race(3, 1, 0));

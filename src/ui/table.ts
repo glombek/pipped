@@ -38,7 +38,8 @@ export class Table {
   /** Once checkers can come off, there's room for them until the end. */
   #tray = false;
 
-  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string | Node, opposite = false) {
+  /** With `tutor`, players can have their moves checked. It's told when someone turns that on or off. */
+  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string | Node, { opposite = false, tutor }: { opposite?: boolean; tutor?: (on: boolean) => void } = {}) {
     this.#match = match;
     this.#rolls = rolls;
     this.#brain = brain;
@@ -47,7 +48,20 @@ export class Table {
     this.#opposite = opposite;
     this.#mover = new Mover((end) => this.#answer(end), this.#people ? PEOPLE : undefined);
     const prompt = h('div', { class: 'prompt' }, this.#title, this.#mover.say);
-    if (match.tutor) this.#tutor = new Tutor(brain, this.#mover, prompt, this.#panel);
+    if (tutor) {
+      this.#tutor = new Tutor(brain, this.#mover, prompt, this.#panel, {
+        turned: (side, on) => {
+          const others = (match.tutor ?? []).filter((s) => s !== side);
+          match.tutor = on ? [...others, side] : others;
+          save();
+          tutor(on);
+        },
+        helped: () => {
+          match.helped = true;
+          save();
+        },
+      });
+    }
     this.parts = [h('div', { class: 'head' }, header(name, detail), prompt), this.#mover.board.el, this.#panel];
     for (const words of this.#words) words.classList.toggle('opposite', opposite);
   }
@@ -64,11 +78,17 @@ export class Table {
     this.#title.textContent = `${named(side, PEOPLE)}’s turn`;
   }
 
+  /** Shows whether the tutor is on for whoever's turn it is. The computer doesn't need one. */
+  #offer(side?: Side): void {
+    this.#tutor?.offer(side, side !== undefined && !!this.#match.tutor?.includes(side));
+  }
+
   /** People throw their own dice, so nobody misses a roll while the last move is still sinking in. */
   #throw(at: Position, turn: number): Promise<void> {
     const { board, say, controls } = this.#mover;
     if (turn > 0) this.#hand(sideAt(this.#match, turn));
     else this.#title.textContent = 'Who starts?';
+    if (turn > 0) this.#offer(sideAt(this.#match, turn));
     this.#tray ||= off(at, 1) + off(at, -1) > 0;
     board.set(at, this.#tray);
     board.dice();
@@ -105,6 +125,7 @@ export class Table {
       this.#tray ||= off(at, 1) + off(at, -1) > 0;
       if (this.#people) this.#hand(side);
       else this.#title.textContent = side === 1 ? 'Your turn' : 'Computer’s turn';
+      this.#offer(person ? side : undefined);
       this.#panel.replaceChildren(...this.#mover.controls);
       let end: string;
       if (person) {

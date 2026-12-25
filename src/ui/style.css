@@ -51,8 +51,15 @@ button:disabled { cursor: default; }
 .pair.even { grid-template-columns: 1fr 1fr; }
 .pair.even button { padding-inline: 8px; font-size: 16px; line-height: 1.2; }
 /* Beside the heading, and easy to hit without taking more room. */
-.prompt:has(.hint) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-.prompt:has(.hint) .say { flex: 1 0 100%; }
+[data-screen='play'] .prompt:has(.helps):not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.helps { display: flex; align-items: center; gap: 14px; }
+.helps.away { visibility: hidden; }
+.switch { position: relative; display: flex; align-items: center; gap: 7px; padding: 0; font-size: 16px; font-weight: 600; color: var(--mint); }
+.switch::before { content: ''; position: absolute; inset: -11px -8px; }
+.switch::after { content: ''; width: 34px; height: 20px; border-radius: 10px; background: radial-gradient(circle at 10px 10px, var(--mint) 6.5px, transparent 7px) var(--deep); box-shadow: inset 0 0 0 1.5px var(--mint); }
+.switch[aria-checked='true'] { color: var(--cream); }
+.switch[aria-checked='true']::after { background: radial-gradient(circle at 24px 10px, var(--ground) 6.5px, transparent 7px) var(--gold); box-shadow: none; }
+.prompt:has(.helps) .say { flex: 1 0 100%; }
 .hint { position: relative; margin-block: -4px; min-height: 34px; padding: 0 16px; border-radius: 10px; background: var(--felt); font-size: 16px; font-weight: 700; }
 .hint::after { content: ''; position: absolute; inset: -8px; }
 [data-screen='review'] .pair { grid-template-columns: 1fr 1fr; }
@@ -196,6 +203,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .rival > div > strong { font-size: 20px; }
 
 @media (max-width: 350px) {
+  .prompt:has(.helps) h1 { font-size: 23px; }
+  .helps { gap: 10px; }
+  .hint { padding-inline: 11px; }
   .games svg { width: 58px; }
   .games a { gap: 10px; padding-right: 10px; }
   .games .status { padding-inline: 10px; }
@@ -263,6 +273,8 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   [data-screen='play'] .pair { grid-template-columns: 1fr; gap: 6px; }
   [data-screen='play'] .pair.even { grid-template-columns: 1fr 1fr; }
   .hint { padding-inline: 8px; font-size: 14px; }
+  .switch { gap: 5px; font-size: 14px; }
+  [data-screen='play'] .helps { gap: 9px; min-height: 34px; }
   [data-screen='play'] :is(.main, .second) { min-height: 46px; padding: 6px 8px; font-size: 16px; }
   /* What a move cost needs more room to explain, and so do results. */
   #app[data-screen='play']:has(.verdict) { --strip: 250px; }

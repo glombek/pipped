@@ -30,7 +30,7 @@ async function enter(page: Page, end?: string): Promise<void> {
 }
 
 /** Opens a game part way through. One turn is finished. */
-async function open(page: Page, at: string, next: 'White' | 'Red', roll: [number, number] | undefined, seats = 'side', race?: Match['race'], tutor?: true): Promise<void> {
+async function open(page: Page, at: string, next: 'White' | 'Red', roll: [number, number] | undefined, seats = 'side', race?: Match['race'], tutor?: Match['tutor']): Promise<void> {
   const rolls = [next === 'Red' ? [6, 1] : [1, 6], ...(roll ? [roll] : [])];
   await page.goto('free-play');
   await page.evaluate(([k, m, s]) => {
@@ -394,7 +394,7 @@ for (const phone of ['Android', 'iPhone']) {
 for (const [seats, width, height] of [['side', 360, 640], ['opposite', 360, 640], ['opposite', 320, 568], ['opposite', 667, 320]] as const) {
   test(`the tutor helps Red too, ${seats} at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await open(page, START, 'Red', [3, 1], seats, undefined, true);
+    await open(page, START, 'Red', [3, 1], seats, undefined, [-1]);
     // 6/3, 6/5, from Red's side.
     await enter(page, '.B.a.ac.c...Ee...C.E....b.');
     await expect(page.getByRole('heading', { name: 'Big blunder' })).toBeVisible();
@@ -411,3 +411,40 @@ for (const [seats, width, height] of [['side', 360, 640], ['opposite', 360, 640]
     expect((await saved(page)).ends[1]).toBe(encode(flip(decode('.B...bd.b...Ee...C.E....b.'))));
   });
 }
+
+test('each player has their own tutor switch', async ({ page }) => {
+  const toggle = page.getByRole('switch', { name: 'Tutor' });
+  const BAD = '.B.a.ac.c...Ee...C.E....b.';
+  await open(page, START, 'White', [3, 1]);
+  await expect(toggle).not.toBeChecked();
+  await enter(page, BAD);
+  // White wasn't stopped. Red switches it on before rolling.
+  await turn(page, 'Red');
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await page.evaluate((k) => {
+    const m = JSON.parse(localStorage.getItem(k)!);
+    localStorage.setItem(k, JSON.stringify({ ...m, rolls: [...m.rolls, [6, 5]] }));
+  }, KEY);
+  await page.reload();
+  await button(page, 'Carry on with your game').click();
+  await turn(page, 'Red');
+  await expect(toggle).toBeChecked();
+  await button(page, 'Hint').click();
+  await button(page, 'Play it').click();
+  await turn(page, 'White');
+  await expect(toggle).not.toBeChecked();
+  expect((await saved(page)).tutor).toEqual([-1]);
+});
+
+test('says so if the tutor can’t be had offline', async ({ browser }) => {
+  const page = await browser.newPage({ serviceWorkers: 'block', reducedMotion: 'reduce', baseURL: ROOT });
+  await page.route('**/engine/*', (route) => route.abort());
+  await open(page, START, 'White', [3, 1]);
+  await page.getByRole('switch', { name: 'Tutor' }).click();
+  await expect(page.getByText('You’re offline, and the tutor isn’t saved on your device yet.')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Tutor' })).not.toBeChecked();
+  await enter(page, '.B.a.ac.c...Ee...C.E....b.');
+  await turn(page, 'Red');
+  await page.close();
+});
