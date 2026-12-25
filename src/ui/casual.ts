@@ -8,16 +8,20 @@ import { outcome, position, readMatch, type Match, type Outcome } from '../game/
 import { betweenGames, champion, following, scoreAfter } from '../game/race.ts';
 import { h } from './dom.ts';
 import { Shell, brand, button, deviceStorage, header } from './shell.ts';
-import { Table, YOU_AND_COMPUTER, finished, margin, verdict, type Names } from './table.ts';
+import { PEOPLE, Table, YOU_AND_COMPUTER, finished, margin, verdict, type Names } from './table.ts';
 
 const LENGTHS = { 1: 'One game', 3: '3 points', 5: '5 points', 7: '7 points' };
 const worth = (points: number): string => (points === 1 ? '1 point' : `${points} points`);
 
+/** Games between two people are kept apart from those against the computer, so neither replaces the other. */
+const slot = (game: Named, people: boolean): string => `pipped:${game.type}:${people ? 'pass:' : ''}current`;
+const twoPeople = (match: Match): boolean => match.level === undefined;
+
 /** The game to carry on with, if there is one. It may have ended, if there's more of its match to play. */
-export function unfinished(store: Keep, game: Named): Match | undefined {
-  const match = readMatch(store.read(`pipped:${game.type}:current`));
+export function unfinished(store: Keep, game: Named, people = false): Match | undefined {
+  const match = readMatch(store.read(slot(game, people)));
   const end = match && outcome(position(match));
-  return match && (!end || betweenGames(match, end)) ? match : undefined;
+  return match && twoPeople(match) === people && (!end || betweenGames(match, end)) ? match : undefined;
 }
 
 const TUTOR = { off: 'Tutor off', on: 'Tutor on' };
@@ -28,8 +32,6 @@ export abstract class Casual extends Shell {
   protected brain: Brain;
   protected game: Named;
   protected key: string;
-  /** What White and Red are called once a game has ended. */
-  protected names: Names = YOU_AND_COMPUTER;
   #base: string;
 
   constructor(root: HTMLElement, base: string, game: Named) {
@@ -52,13 +54,18 @@ export abstract class Casual extends Shell {
   protected abstract detail(match: Match): string;
   /** Whether this game asks the computer player for anything, apart from the tutor. */
   protected abstract needsBrain(match: Match): boolean;
+  /** Whether the players sit across from each other. */
+  protected opposite(_match: Match): boolean {
+    return false;
+  }
   /** Called once, when a game ends. */
   protected ended(_match: Match, _end: Outcome): void {}
   /** Goes under the board once a game has ended, above the dice. */
   protected abstract after(match: Match, end: Outcome): (Node | false | undefined)[];
 
-  protected get current(): Match | undefined {
-    return unfinished(this.store, this.game);
+  /** What White and Red are called once a game has ended. */
+  protected names(match: Match): Names {
+    return twoPeople(match) ? PEOPLE : YOU_AND_COMPUTER;
   }
 
   /** Buttons to pick one of a few settings, remembered on the device. */
@@ -111,12 +118,13 @@ export abstract class Casual extends Shell {
   /** The game's detail, with the score if it's a match. */
   #scored(match: Match): string | HTMLElement {
     const { race } = match;
-    return race ? h('span', { class: 'race' }, `${this.detail(match)} · ${race.before.join('–')} to ${race.to}`) : this.detail(match);
+    return race ? h('span', { class: 'race' }, `${this.detail(match)} · `, h('span', {}, `${race.before.join('–')} to ${race.to}`)) : this.detail(match);
   }
 
   /** What a finished game means, and the score if it's part of a match. */
-  #ending({ race }: Match, end: Outcome): HTMLElement {
-    const { names } = this;
+  #ending(match: Match, end: Outcome): HTMLElement {
+    const { race } = match;
+    const names = this.names(match);
     if (!race) return h('div', { class: 'ending' }, h('h1', {}, verdict(end, names)), h('p', { class: 'say' }, margin(end, names)));
     const over = champion(race, end) !== undefined;
     const [white, red] = scoreAfter(race, end);
@@ -150,11 +158,11 @@ export abstract class Casual extends Shell {
     try {
       if ((match.tutor || this.needsBrain(match)) && !(await this.patiently(this.brain.ready(), `Getting the ${helper} ready.`))) return;
       const save = () => {
-        this.store.write(`${this.key}:current`, JSON.stringify(match));
+        this.store.write(slot(this.game, twoPeople(match)), JSON.stringify(match));
         const end = match.ends.length === match.rolls.length && outcome(position(match));
         if (end) this.ended(match, end);
       };
-      const table = new Table(match, randomRolls, this.brain, save, this.game.name, this.#scored(match));
+      const table = new Table(match, randomRolls, this.brain, save, this.game.name, this.#scored(match), this.opposite(match));
       const screen = this.show('play', ...table.parts);
       if (await table.run(() => screen !== this.screen)) this.#result(match);
     } catch (error) {
@@ -173,7 +181,7 @@ export abstract class Casual extends Shell {
 
   #result(match: Match): void {
     const end = outcome(position(match))!;
-    const { board, dice } = finished(match);
+    const { board, dice } = finished(match, this.names(match));
     this.show(
       'review',
       h('div', { class: 'head' }, header(this.game.name, this.detail(match)),

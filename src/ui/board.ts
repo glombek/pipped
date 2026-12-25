@@ -34,7 +34,7 @@ const TUMBLES = 9;
 const TUMBLE_MS = 65;
 
 const svgNS = 'http://www.w3.org/2000/svg';
-/** Everywhere is numbered from White's side. `off` is separate because 0 is Red's bar. */
+/** Pieces and buttons are numbered from White's side. `off` is separate because 0 is Red's bar. */
 type Place = number | 'off';
 interface Piece {
   side: Side;
@@ -42,13 +42,14 @@ interface Piece {
   el: SVGGElement;
 }
 
+/** Numbered from the side of whoever's moving, so their bar is always 25. */
 export interface Choices {
   /** Places that can be tapped, and what tapping does, for screen readers. */
   actions: Map<Place, string>;
   selected?: number | undefined;
   /** Where it can go, and how many dice that takes. */
   targets?: Map<Place, number>;
-  /** Which of White's checkers can move, when it matters. */
+  /** Which of their checkers can move, when it matters. */
   movable?: Iterable<number> | undefined;
   ghosts?: Place[];
   arrivals?: Place[];
@@ -70,6 +71,10 @@ export class Board {
   #all: Piece[] = [];
   #shape = shape(false, UPRIGHT, 472);
   #tray = false;
+  /** Whose turn it is. It's White's while the computer plays Red, as the player still counts from White's side. */
+  #side: Side = 1;
+  /** Whether they sit at the far side, reading the numbers from there. */
+  #turned = false;
   #choices: Choices = { actions: new Map() };
   /** Changes with every roll, so an earlier one stops tumbling. */
   #throw = 0;
@@ -82,7 +87,7 @@ export class Board {
     const places: Place[] = [WHITE_BAR, ...Array.from({ length: 24 }, (_, i) => 24 - i), 'off'];
     const buttons = places.map((place) => {
       const button = h('button', { type: 'button', class: 'place', 'data-place': place });
-      const tick = buzzing(button, () => onTap(place));
+      const tick = buzzing(button, () => onTap(this.#button(place)));
       if (tick) this.#ticks.set(place, tick);
       this.#buttons.set(place, button);
       return button;
@@ -115,6 +120,22 @@ export class Board {
   /** Height taken by both trays. */
   get #extra(): number {
     return this.#tray && !this.#shape.wide ? 2 * TRAY : 0;
+  }
+
+  /** Who moves next, from the next `set` on. The checkers never move for it, only the numbers and marks. */
+  face(side: Side, turned = false): void {
+    this.#side = side;
+    this.#turned = turned;
+  }
+
+  /** Between White's numbering and the mover's, either way. */
+  #seen(place: Place): Place {
+    return place === 'off' || this.#side === 1 ? place : 25 - place;
+  }
+
+  /** The same for buttons. There's one for the bar, whoever's checkers are on it. */
+  #button(place: Place): Place {
+    return place === WHITE_BAR ? place : this.#seen(place);
   }
 
   /** Shows a position at once. `tray` makes room for checkers borne off. */
@@ -170,11 +191,11 @@ export class Board {
     this.#choices = choices;
     this.#drawMarks();
     this.#describe();
-    for (const [place, button] of this.#buttons) button.disabled = !choices.actions.has(place);
-    for (const [place, tick] of this.#ticks) tick.disabled = !choices.actions.has(place);
+    for (const [place, button] of this.#buttons) button.disabled = !choices.actions.has(this.#button(place));
+    for (const [place, tick] of this.#ticks) tick.disabled = !choices.actions.has(this.#button(place));
     // Keyboard and screen reader players go straight from a chosen checker to where it can move.
     const next = [...(choices.targets?.keys() ?? [])][0] ?? [...choices.actions.keys()][0];
-    if (hadFocus && next !== undefined) this.#buttons.get(next)?.focus({ preventScroll: true });
+    if (hadFocus && next !== undefined) this.#buttons.get(this.#button(next))?.focus({ preventScroll: true });
   }
 
   /** Setting a new position part way through ends it there. */
@@ -287,7 +308,8 @@ export class Board {
       const base = low ? H - FRAME : FRAME;
       const tip = low ? base - L : base + L;
       back += `<polygon points="${x - COL / 2 + 0.8},${base} ${x + COL / 2 - 0.8},${base} ${x},${tip}" fill="${n % 2 ? '#a9d3cf' : '#0a3640'}"/>`;
-      back += `<text x="${x}" y="${(low ? H - FRAME / 2 : FRAME / 2) + 4}">${n}</text>`;
+      const y = low ? H - FRAME / 2 : FRAME / 2;
+      back += `<text x="${x}" y="${y + 4}"${this.#turned ? ` transform="rotate(180 ${x} ${y})"` : ''}>${this.#seen(n)}</text>`;
     }
     this.#back.innerHTML = back;
     // No sliding when the board itself changes shape.
@@ -297,7 +319,7 @@ export class Board {
     this.#pieces.classList.remove('jump');
     for (const [place, button] of this.#buttons) {
       const [x, y, w, tall] =
-        place === 'off' ? (wide ? [W - SIDE_TRAY - 3, H / 2, SIDE_TRAY + 3, H / 2] : [SIDE + HALF + BAR, H - FRAME, HALF, FRAME + TRAY]) : place === WHITE_BAR ? [BAR_X - BAR / 2, 0, BAR, H] : [this.#x(place) - COL / 2, place <= 12 ? H / 2 : 0, COL, H / 2];
+        place === 'off' ? (wide ? [W - SIDE_TRAY - 3, this.#side === 1 ? H / 2 : 0, SIDE_TRAY + 3, H / 2] : [SIDE + HALF + BAR, this.#side === 1 ? H - FRAME : -TRAY, HALF, FRAME + TRAY]) : place === WHITE_BAR ? [BAR_X - BAR / 2, 0, BAR, H] : [this.#x(place) - COL / 2, place <= 12 ? H / 2 : 0, COL, H / 2];
       const full = H + this.#extra;
       for (const el of [button, this.#ticks.get(place)]) {
         if (!el) continue;
@@ -322,6 +344,9 @@ export class Board {
   }
 
   #drawDice(): void {
+    // Turned as one, so doubles still read from left to right.
+    if (this.#turned) this.#dice.setAttribute('transform', `rotate(180 ${this.#diceX(this.#side)} ${this.#shape.H / 2})`);
+    else this.#dice.removeAttribute('transform');
     if (this.#tumbling) return;
     if (!this.#rolled) return this.#dice.replaceChildren();
     const { dice, left, side } = this.#rolled;
@@ -345,18 +370,22 @@ export class Board {
   }
 
   #drawMarks(): void {
-    const { selected, targets = new Map<Place, number>(), movable, ghosts = [], arrivals = [] } = this.#choices;
-    const count = (place: Place) => this.#all.filter((p) => p.side === 1 && p.place === place).length;
+    const choices = this.#choices;
+    const side = this.#side;
+    const all = (places: Iterable<Place> = []) => [...places].map((p) => this.#seen(p));
+    const selected = choices.selected === undefined ? undefined : this.#seen(choices.selected);
+    const targets = [...(choices.targets ?? [])].map(([place, dice]) => [this.#seen(place), dice] as const);
+    const count = (place: Place) => this.#all.filter((p) => p.side === side && p.place === place).length;
     const { R } = this.#shape;
     const ring = (place: Place, i: number, total: number, style: string) => {
-      const [x, y] = this.#at(1, place, i, total);
+      const [x, y] = this.#at(side, place, i, total);
       return `<circle cx="${x}" cy="${y}" r="${place === 'off' ? 10 : R}" ${style}/>`;
     };
     /** A dot for each die it takes, so it never depends on colour alone. */
     const target = (place: Place, dice: number) => {
       const color = dice === 1 ? '#ffd84d' : '#ff9ff3';
-      const [x, y] = this.#at(1, place, count(place), count(place) + 1);
-      const blot = this.#all.some((p) => p.side === -1 && p.place === place);
+      const [x, y] = this.#at(side, place, count(place), count(place) + 1);
+      const blot = this.#all.some((p) => p.side === -side && p.place === place);
       const gap = dice > 2 ? 5.6 : 7;
       const dots = Array.from({ length: dice }, (_, i) => `<circle cx="${x + (i - (dice - 1) / 2) * gap}" cy="${y}" r="${dice > 2 ? 2.3 : 3}" fill="${color}" ${blot ? 'stroke="#4a0d08" stroke-width="1.4" paint-order="stroke"' : ''}/>`);
       // A checker that would be hit stays in full view.
@@ -367,16 +396,16 @@ export class Board {
     for (const [place, dice] of targets) marks += target(place, dice);
     if (selected === undefined) {
       // Not gold, which means chosen.
-      for (const m of movable ?? []) marks += ring(m, count(m) - 1, count(m), 'fill="none" stroke="#3aa0ff" stroke-width="2.8"');
+      for (const m of all(choices.movable)) marks += ring(m, count(m) - 1, count(m), 'fill="none" stroke="#3aa0ff" stroke-width="2.8"');
     }
     const seen = new Map<Place, number>();
-    for (const g of ghosts) {
+    for (const g of all(choices.ghosts)) {
       const n = seen.get(g) ?? 0;
       seen.set(g, n + 1);
       marks += ring(g, count(g) + n, count(g) + n + 1, 'fill="none" stroke="#ffd84d" stroke-width="2.2" stroke-dasharray="4 3"');
     }
     seen.clear();
-    for (const a of arrivals) {
+    for (const a of all(choices.arrivals)) {
       const n = seen.get(a) ?? 0;
       seen.set(a, n + 1);
       if (a !== 'off') marks += ring(a, count(a) - 1 - n, count(a), 'fill="none" stroke="#ffd84d" stroke-width="3"');
@@ -388,19 +417,20 @@ export class Board {
     const count = (side: Side, place: Place) => this.#all.filter((p) => p.side === side && p.place === place).length;
     const list = (side: Side, bar: number) => {
       const on = Array.from({ length: 24 }, (_, i) => 24 - i)
-        .filter((n) => count(side, n))
-        .map((n) => `${count(side, n)} on ${n}`);
+        .filter((n) => count(side, this.#seen(n)))
+        .map((n) => `${count(side, this.#seen(n))} on ${n}`);
       if (count(side, bar)) on.unshift(`${count(side, bar)} on the bar`);
       if (count(side, 'off')) on.push(count(side, 'off') === CHECKERS ? 'all borne off' : `${count(side, 'off')} borne off`);
       return on.join(', ');
     };
     this.#summary.textContent = `White has ${list(1, WHITE_BAR)}. Red has ${list(-1, 0)}.`;
     for (const [place, button] of this.#buttons) {
-      const where = place === 'off' ? 'Bear off' : place === WHITE_BAR ? 'Bar' : `Point ${place}`;
-      const w = count(1, place);
-      const r = place === WHITE_BAR ? 0 : count(-1, place);
+      const where = place === 'off' ? 'Bear off' : place === WHITE_BAR ? 'Bar' : `Point ${this.#seen(place)}`;
+      const at = place === WHITE_BAR ? this.#seen(place) : place;
+      const w = count(1, at);
+      const r = count(-1, at);
       const what = place === 'off' ? '' : w ? `, ${w} white` : r ? `, ${r} red` : ', empty';
-      const action = this.#choices.actions.get(place);
+      const action = this.#choices.actions.get(this.#button(place));
       button.setAttribute('aria-label', where + what + (action ? `. ${action}` : ''));
     }
   }

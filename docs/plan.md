@@ -242,13 +242,21 @@ Two games share one table (`src/ui/table.ts`):
 
 Points decide it (1, 2 for a gammon, 3 for a backgammon), then the pips the loser had left. A shared result says "Won by 34 pips" with one white checker for each point won, or a red one for each point lost.
 
+### Pass to play
+
+Free play has two opponents, **Computer** and **Pass to play**, for two people sharing a device. Each has its own saved game (`pipped:free-play:current` and `pipped:free-play:pass:current`). A game without a `level` is between two people. The tally counts only games against the computer.
+
+- The board never turns. `Board` keeps checkers and buttons in White's numbering, and `face(side, turned)` changes the point numbers, marks and tray to whoever's turn it is. `Mover` always works from the mover's own side.
+- People tap Roll at the start of each turn, so the hand-over is clear. The roll is saved before it's shown.
+- Sitting opposite gives both ends of the screen equal room, so the words and buttons can swap ends and turn 180° while the board stays exactly where it is. Only the tutor's explanation takes more.
+
 ### Matches
 
-Free play can be one game, or a match to 3, 5 or 7 points. A win is worth 1, a gammon 2 and a backgammon 3, and the first to reach the target wins. The saved game holds the target and the score before it (`race`). The score after it is always worked out (`src/game/race.ts`), so closing the app between games can't lose or double a point. A match can be left at any moment and carried on with later. Every game in a match counts in the Free play tally. There's no doubling cube or Crawford rule.
+Free play can be one game, with either opponent, or a match to 3, 5 or 7 points. A win is worth 1, a gammon 2 and a backgammon 3, and the first to reach the target wins. The saved game holds the target and the score before it (`race`). The score after it is always worked out (`src/game/race.ts`), so closing the app between games can't lose or double a point. A match can be left at any moment and carried on with later. Every game in a match counts in the Free play tally. There's no doubling cube or Crawford rule.
 
 ### Tutor
 
-Free play can have a tutor, chosen before the game, remembered, and saved with it. It uses the computer's Hard judgement: the most promising moves, and always the one played, are compared by looking one roll ahead. A move that costs more than `smallUpTo` pauses the game with Try again, Show the best move and Play it anyway. Hint shows the best move for the current roll.
+Free play can have a tutor, for either opponent, chosen before the game, remembered, and saved with it. It uses the computer's Hard judgement: the most promising moves, and always the one played, are compared by looking one roll ahead. A move that costs more than `smallUpTo` pauses the game with Try again, Show the best move and Play it anyway. Hint shows the best move for the current roll.
 
 It starts working when the roll is shown, in the background, and knows nothing about later rolls. If it fails, the game goes on without it. It judges by ordinary points, not the match score. Games with the tutor don't count in the Free play tally, and Preloaded dice never has one. The code is in `src/engine/tutor.ts` (judging) and `src/ui/tutor.ts` (screens).
 

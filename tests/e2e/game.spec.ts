@@ -8,7 +8,7 @@ import { START, outcome, position, sideAt, type Match } from '../../src/game/mat
 import { LAUNCH_NOON, ROOT, playMove } from '../play.ts';
 
 const judge = new Judge(new Uint8Array(readFileSync(`public/${FILE}`)).buffer);
-const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const saved = (page: Page, key: string): Promise<Match> => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), key);
 const DAILY = 'pipped:preloaded-dice:1';
 const FREE = 'pipped:free-play:current';

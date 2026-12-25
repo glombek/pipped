@@ -8,7 +8,7 @@ const daily = [
   { ...BLOT, about: 'One position. Three tries to find the best move.', art: checker(1, 32, 50, 50) },
   { ...PRELOADED_DICE, about: 'Regular backgammon, same rolls for everyone.', art: [0, 1, 2].map((i) => checker(-1, 20, 26, 22 + i * 32) + checker(1, 20, 74, 86 - i * 32)).join('') },
 ];
-const anytime = [{ ...FREE_PLAY, about: 'Play the computer, whenever you like.', art: die(5, 40, 8, 30) + die(3, 40, 54, 30) }];
+const anytime = [{ ...FREE_PLAY, about: 'Play the computer, or someone next to you.', art: die(5, 40, 8, 30) + die(3, 40, 54, 30) }];
 const sections = [
   { title: 'Today', games: daily },
   { title: 'Any time', games: anytime },

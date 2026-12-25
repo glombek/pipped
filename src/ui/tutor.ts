@@ -67,7 +67,7 @@ export class Tutor {
       clearTimeout(slow);
       return mine === pressed ? { done } : undefined;
     };
-    const mark = (steps: Step[]) => board.choose({ actions: new Map(), ...(side === 1 && endpoints(steps)) });
+    const mark = (steps: Step[]) => board.choose({ actions: new Map(), ...endpoints(steps) });
     const screen = (kind: 'best' | ReturnType<typeof markFor>, title: string, detail: string, ...rest: HTMLElement[]) => {
       const heading = h('h1', { tabindex: '-1' }, title);
       this.#prompt.hidden = true;

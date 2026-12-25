@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { START, type Match } from '../../src/game/match.ts';
 import { LAUNCH_NOON } from '../play.ts';
 
-const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const FREE = 'pipped:free-play:current';
 const saved = (page: Page): Promise<Match> => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), FREE);
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
