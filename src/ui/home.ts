@@ -26,7 +26,7 @@ export class Home extends Shell {
     const match = readMatch(keep.read(matchKey(numberOn(localDay(), LAUNCH))));
     const end = match && outcome(position(match));
     if (match) this.#say(PRELOADED_DICE.type, end ? (end.winner === 1 ? 'Won' : 'Lost') : 'Carry on');
-    if (unfinished(keep, FREE_PLAY)) this.#say(FREE_PLAY.type, 'Carry on');
+    if (unfinished(keep, FREE_PLAY) || unfinished(keep, FREE_PLAY, true)) this.#say(FREE_PLAY.type, 'Carry on');
     // The computer player, for later. Under a megabyte, but not everyone wants that now.
     if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void engineFile(this.#base).catch(() => undefined);
     // Coming back from a game can show the page just as it was left.

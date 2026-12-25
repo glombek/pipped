@@ -13,10 +13,6 @@ const PAUSE = 700;
 /** Said the usual way, higher die first. */
 const said = ([a, b]: Dice): string => `${Math.max(a, b)}-${Math.min(a, b)}`;
 
-/** What to call White and Red when one is the player and the other the computer. */
-const NAMES = ['You', 'The computer'] as const;
-const PEOPLE = ['White', 'Red'] as const;
-type Names = readonly [string, string];
 const named = (side: Side, names: Names): string => names[side === 1 ? 0 : 1];
 /** For headings and lists. */
 const short = (name: string): string => name.replace(/^The (.)/, (_, c: string) => c.toUpperCase());
@@ -40,7 +36,7 @@ export class Table {
   /** Once checkers can come off, there's room for them until the end. */
   #tray = false;
 
-  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string, opposite = false) {
+  constructor(match: Match, rolls: Rolls, brain: Brain, save: () => void, name: string, detail: string | Node, opposite = false) {
     this.#match = match;
     this.#rolls = rolls;
     this.#brain = brain;
@@ -176,7 +172,7 @@ export class Table {
 }
 
 /** The board and the dice of a finished game. */
-export function finished(match: Match, names: Names = NAMES): { board: HTMLElement; dice: HTMLElement } {
+export function finished(match: Match, names = YOU_AND_COMPUTER): { board: HTMLElement; dice: HTMLElement } {
   const board = new Board(() => undefined);
   const turn = match.ends.length - 1;
   const last = turnSteps(match, turn);
@@ -215,18 +211,22 @@ function turnSteps(match: Match, turn: number): Step[] {
   return (side === 1 ? findPlay(from, match.rolls[turn]!, to) : findPlay(flip(from), match.rolls[turn]!, flip(to))) ?? [];
 }
 
-export function verdict({ winner, points }: Outcome, names: Names = NAMES): string {
-  const prize = points === 1 ? '' : points === 2 ? ' a gammon' : ' a backgammon';
-  // Nobody cheers for the computer.
-  const cheer = winner === 1 || names[0] !== 'You';
-  return `${named(winner, names)} won${prize}${cheer ? '!' : ''}`;
+/** What White and Red are called, as they'd start a sentence. */
+export type Names = readonly [white: string, red: string];
+export const YOU_AND_COMPUTER: Names = ['You', 'The computer'];
+export const PEOPLE: Names = ['White', 'Red'];
+
+export function verdict({ winner, points }: Outcome, names = YOU_AND_COMPUTER, what: 'game' | 'match' = 'game'): string {
+  const prize = what === 'match' ? ' the match' : points === 1 ? '' : points === 2 ? ' a gammon' : ' a backgammon';
+  const name = names[winner === 1 ? 0 : 1];
+  return `${name} won${prize}${name === YOU_AND_COMPUTER[1] ? '' : '!'}`;
 }
 
 /** What the margin means, in words. */
-export function margin({ winner, points, pips }: Outcome, names: Names = NAMES): string {
+export function margin({ winner, points, pips }: Outcome, names = YOU_AND_COMPUTER): string {
   const gap = `By ${pips} ${pips === 1 ? 'pip' : 'pips'}.`;
   if (points === 1) return gap;
-  const loser = named(-winner as Side, names);
+  const loser = names[winner === 1 ? 1 : 0];
   return points === 2
     ? `${gap} ${loser} didn’t bear off a single checker, so it counts double.`
     : `${gap} ${loser} still had a checker in the winner’s home or on the bar, so it counts three times.`;

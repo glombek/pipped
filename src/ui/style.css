@@ -159,6 +159,11 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .games .status { flex: none; max-width: 84px; padding: 8px 14px; border-radius: 12px; background: var(--cream); color: var(--ground); font-weight: 700; line-height: 1.15; text-align: center; }
 
 .levels { display: grid; gap: 8px; }
+.setup { display: flex; flex-direction: column; gap: inherit; }
+/* Sized to their words, so all four fit the narrowest phone. */
+.lengths button { flex: 1 1 auto; padding-inline: 2px; white-space: nowrap; }
+.tally { margin-top: 8px; color: var(--mint); white-space: nowrap; }
+.tally strong { color: var(--cream); font-size: 20px; line-height: 1; }
 .dice table { width: 100%; border-collapse: collapse; }
 .dice :is(th, td) { padding: 6px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 600; }
 .dice th:first-child { text-align: left; }
@@ -187,6 +192,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   .title .game { font-size: 24px; }
   .bars { gap: 6px; }
   .board { flex-basis: 264px; min-height: 264px; }
+  /* Less picture, so Play is in view. */
+  .art { flex-basis: 110px; min-height: 110px; }
+  [data-screen='start'] .panel { gap: 12px; padding-top: 14px; }
 }
 
 /* Sitting opposite: as much room at both ends, so the words can swap ends and turn round while the board stays exactly where it is. */
@@ -194,7 +202,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 @media not all and (orientation: landscape) and (max-height: 600px) {
   #app[data-screen='play']:has(> .opposite) { display: grid; height: 100dvh; grid-template: 110px minmax(0, 1fr) 110px / minmax(0, 1fr); }
   .opposite ~ .board { grid-row: 2; align-self: stretch; justify-self: center; width: 100%; min-height: 0; max-height: none; }
-  .opposite .title { display: none; }
+  /* One line for both, leaving room for two of instructions. */
+  .opposite header { display: flex; justify-content: space-between; }
+  .opposite :is(.game, .brand span) { display: none; }
   .head.opposite { grid-row: 1; align-self: start; }
   .below.opposite, .head.turned { grid-row: 3; align-self: end; }
   .below.turned { grid-row: 1; align-self: start; }
@@ -243,6 +253,11 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 }
 @media (orientation: landscape) and (max-height: 330px) {
   [data-screen='play'] .pips { display: none; }
+}
+/* A match's score is worth a line even there. */
+@media (orientation: landscape) and (max-height: 420px) {
+  [data-screen='play'] .title:has(.race) { display: block; }
+  [data-screen='play'] .title:has(.race) .game { display: none; }
 }
 /* iPhones blur the top of installed apps unless something solid, more than 4px tall, is pinned there. */
 .edge { display: none; }

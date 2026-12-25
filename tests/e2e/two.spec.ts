@@ -1,11 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { decode, encode, flip, off } from '../../src/core/position.ts';
 import { Turn, findPlay } from '../../src/core/rules.ts';
 import { START, outcome, position, sideAt, type Match } from '../../src/game/match.ts';
-import { LAUNCH_NOON } from '../play.ts';
+import { LAUNCH_NOON, ROOT } from '../play.ts';
 
-const KEY = 'pipped:two-players:current';
-const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+const KEY = 'pipped:free-play:pass:current';
+const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
 const turn = (page: Page, who: 'White' | 'Red') => expect(page.getByRole('heading', { name: `${who}’s turn` })).toBeVisible();
 const saved = (page: Page): Promise<Match> => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), KEY);
 
@@ -30,15 +30,16 @@ async function enter(page: Page, end?: string): Promise<void> {
 }
 
 /** Opens a game part way through. One turn is finished. */
-async function open(page: Page, at: string, next: 'White' | 'Red', roll: [number, number] | undefined, seats = 'side'): Promise<void> {
+async function open(page: Page, at: string, next: 'White' | 'Red', roll: [number, number] | undefined, seats = 'side', race?: Match['race']): Promise<void> {
   const rolls = [next === 'Red' ? [6, 1] : [1, 6], ...(roll ? [roll] : [])];
-  await page.goto('two-players');
+  await page.goto('free-play');
   await page.evaluate(([k, m, s]) => {
     localStorage.setItem(k!, m!);
-    localStorage.setItem('pipped:two-players:seats', s!);
-  }, [KEY, JSON.stringify({ schema: 1, startedOn: '2026-12-24', rolls, ends: [at] }), seats]);
+    localStorage.setItem('pipped:free-play:seats', s!);
+    localStorage.setItem('pipped:free-play:opponent', 'pass');
+  }, [KEY, JSON.stringify({ schema: 1, startedOn: '2026-12-24', rolls, ends: [at], ...(race && { race }) }), seats]);
   await page.reload();
-  await button(page, 'Carry on with your game').click();
+  await button(page, `Carry on with your ${race ? 'match' : 'game'}`).click();
   await turn(page, next);
 }
 
@@ -56,7 +57,8 @@ for (const seats of ['Side by side', 'Opposite']) {
   test(`a whole game, ${seats.toLowerCase()}`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('');
-    await page.getByRole('link', { name: /Two players.*Play/ }).click();
+    await page.getByRole('link', { name: /Free play.*Play/ }).click();
+    await button(page, 'Pass to play').click();
     await button(page, seats).click();
     await button(page, 'Play').click();
     await expect(page.getByRole('heading', { name: 'Who starts?' })).toBeVisible();
@@ -156,7 +158,7 @@ test('a roll is kept when the app closes, and never made early', async ({ page }
   expect(before.rolls).toHaveLength(2);
   expect(before.level).toBeUndefined();
   await page.goto('');
-  await page.getByRole('link', { name: /Two players.*Carry on/ }).click();
+  await page.getByRole('link', { name: /Free play.*Carry on/ }).click();
   await button(page, 'Carry on with your game').click();
   await turn(page, 'Red');
   await expect(button(page, 'Roll')).toHaveCount(0);
@@ -167,7 +169,8 @@ test('works offline after visiting another page @base', async ({ page, context }
   await page.goto('on-a-roll');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await context.setOffline(true);
-  await page.goto('two-players');
+  await page.goto('free-play');
+  await button(page, 'Pass to play').click();
   await button(page, 'Play').click();
   await button(page, 'Roll').click();
   await enter(page);
@@ -253,3 +256,137 @@ test('presses count for Red while checkers are still sliding', async ({ page }) 
   });
   await expect.poll(async () => (await saved(page)).ends[1]).toBe(encode(flip(decode('.B....e.c...Ee...C.E....b.'.replace('e...C.E....b', 'ea..C.E....a')))));
 });
+
+const COMPUTER = 'pipped:free-play:current';
+const game = (extra: object = {}) => ({ schema: 1, startedOn: '2026-12-24', rolls: [[6, 1]], ends: [START], ...extra });
+const put = (page: Page, games: Record<string, object | string>) =>
+  page.evaluate((all) => Object.entries(all).forEach(([k, v]) => localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v))), games);
+
+test('picking who to play swaps the choices at once, and is remembered', async ({ page }) => {
+  await page.goto('free-play');
+  await expect(button(page, 'Computer')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Medium')).toBeVisible();
+  await expect(button(page, 'Opposite')).toHaveCount(0);
+  await button(page, 'Pass to play').click();
+  await expect(button(page, 'Pass to play')).toBeFocused();
+  await expect(button(page, 'Medium')).toHaveCount(0);
+  await expect(page.getByText(/No games finished/)).toHaveCount(0);
+  await expect(button(page, 'One game')).toBeVisible();
+  await button(page, 'Opposite').click();
+  await expect(page.getByText('The words turn to face whoever’s turn it is.')).toBeVisible();
+  await page.reload();
+  await expect(button(page, 'Opposite')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Computer').click();
+  await expect(button(page, 'Medium')).toBeVisible();
+});
+
+test('playing a friend never loses the game against the computer', async ({ page }) => {
+  await page.goto('free-play');
+  await put(page, { [COMPUTER]: game({ level: 'hard' }) });
+  await page.reload();
+  await expect(button(page, 'Carry on with your Hard game')).toBeVisible();
+  await button(page, 'Pass to play').click();
+  await expect(button(page, /^Carry on/)).toHaveCount(0);
+  await button(page, 'Play').click();
+  await button(page, 'Roll').click();
+  await enter(page);
+  await expect(button(page, 'Roll')).toBeVisible();
+  expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!), COMPUTER)).toEqual(game({ level: 'hard' }));
+  await page.reload();
+  await expect(button(page, 'Carry on with your game')).toBeVisible();
+  await button(page, 'Computer').click();
+  await expect(button(page, 'Carry on with your Hard game')).toBeVisible();
+});
+
+test('opens on whichever opponent has a game waiting', async ({ page }) => {
+  for (const [picked, key, saved, words] of [
+    ['computer', KEY, game(), 'Carry on with your game'],
+    ['pass', COMPUTER, game({ level: 'easy' }), 'Carry on with your Easy game'],
+  ] as const) {
+    await page.goto('');
+    await page.evaluate(() => localStorage.clear());
+    await put(page, { 'pipped:free-play:opponent': picked, [key]: saved });
+    await page.reload();
+    await page.getByRole('link', { name: /Free play.*Carry on/ }).click();
+    await expect(button(page, words)).toBeVisible();
+    // Looking at the other one still works.
+    await button(page, picked === 'pass' ? 'Pass to play' : 'Computer').click();
+    await expect(button(page, /^Carry on/)).toHaveCount(0);
+  }
+});
+
+for (const [width, height] of [[320, 568], [360, 640]] as const) {
+  test(`the way in is in view at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('free-play');
+    for (const waiting of [false, true]) {
+      if (waiting) await put(page, { [KEY]: game({ race: { to: 7, before: [6, 6] } }), [COMPUTER]: game({ level: 'medium', race: { to: 7, before: [6, 6] } }) });
+      await page.reload();
+      for (const who of ['Computer', 'Pass to play']) {
+        await button(page, who).click();
+        await expect(button(page, waiting ? /^Carry on/ : 'Play').and(page.locator('.main'))).toBeInViewport({ ratio: 1 });
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+/** One roll from Red winning a single game. */
+const NEARLY = '.n......................A.';
+for (const seats of ['side', 'opposite']) {
+  for (const [width, height] of [[320, 568], [667, 320]] as const) {
+    test(`a match, ${seats}, at ${width} by ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, NEARLY, 'Red', undefined, seats, { to: 3, before: [1, 0] });
+      await expect(page.locator('.race')).toHaveText('Pass to play · 1–0 to 3');
+      await expect(page.locator('.race')).toBeInViewport({ ratio: 1 });
+      await button(page, 'Roll').click();
+      await expect(button(page, 'Confirm move')).toBeInViewport({ ratio: 1 });
+      await enter(page);
+      await expect(page.getByRole('heading', { name: 'Red won!' })).toBeVisible();
+      await expect(page.locator('.tally')).toHaveText('White 1 First to 3 Red 1');
+      await page.goto('');
+      await page.getByRole('link', { name: /Free play.*Carry on/ }).click();
+      await button(page, 'Carry on with your match').click();
+      await expect(page.locator('.tally')).toHaveText('White 1 First to 3 Red 1');
+      await button(page, 'Next game').click();
+      await expect(page.getByRole('heading', { name: 'Who starts?' })).toBeVisible();
+      await expect(page.locator('.race')).toHaveText('Pass to play · 1–1 to 3');
+
+      await open(page, NEARLY, 'Red', [6, 5], seats, { to: 3, before: [1, 2] });
+      await enter(page);
+      await expect(page.getByRole('heading', { name: 'Red won the match!' })).toBeVisible();
+      await expect(page.locator('.tally')).toHaveText('White 1 Final Red 3');
+      await button(page, 'Change how you sit').click();
+      await expect(button(page, 'Play')).toBeVisible();
+      expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('tally')))).toEqual([]);
+    });
+  }
+}
+
+for (const phone of ['Android', 'iPhone']) {
+  test(`fingers work on Red’s side of the table, on ${phone}`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', baseURL: ROOT });
+    await page.clock.install({ time: new Date(LAUNCH_NOON) });
+    if (phone === 'iPhone') await page.addInitScript(() => Object.defineProperty(HTMLInputElement.prototype, 'switch', { value: true }));
+    await open(page, START, 'Red', undefined, 'opposite');
+    const tap = async (what: Locator) => {
+      const box = (await what.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await tap(button(page, 'Roll'));
+    await expect(page.getByText(/^Red rolled/)).toBeVisible();
+    const match = await saved(page);
+    const at = flip(position(match));
+    for (const { from, to } of [...new Turn(at, match.rolls[1]!).results().values()][0]!) {
+      const source = place(page, -1, from);
+      if (!/Selected$/.test((await source.getAttribute('aria-label')) ?? '')) await tap(source);
+      await expect(source).toHaveAccessibleName(/Selected$/);
+      await tap(place(page, -1, to));
+      await expect(page.getByText(new RegExp(`${to}.*(Confirm|left|use)`))).toBeVisible();
+    }
+    await tap(button(page, 'Confirm move'));
+    await turn(page, 'White');
+    await page.close();
+  });
+}
