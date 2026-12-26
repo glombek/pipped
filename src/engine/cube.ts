@@ -9,8 +9,12 @@ import type { Chances, Judge, Pips } from './net.ts';
  * extremes: a cube that's never turned again, and one always turned at the perfect moment.
  */
 
-/** How near to perfectly the cube gets used. Around two thirds is usual. */
-const EFFICIENCY = 0.68;
+/** How near to perfectly the cube gets used. Around two thirds is usual. Higher while anyone can still be hit, which
+ * makes for fewer early doubles: that agreed better with GNU Backgammon, in a comparison run apart from this project. */
+const EFFICIENCY = { contact: 0.74, race: 0.68 } as const;
+
+/** Whether the two sides have still to pass each other. */
+const inContact = (position: Pips): boolean => position.findLastIndex((n) => n > 0) > position.findIndex((n) => n < 0);
 
 /** Chances of winning a match, in percent, by the points each player still needs, from 1 to 7. Kit Woolsey's table. */
 const MATCH = [
@@ -66,8 +70,10 @@ class Prospects {
   #needs: [number, number];
   /** How often a win is a gammon or a backgammon, then the same for losses. */
   #extra: [number, number][];
+  #efficiency: number;
 
-  constructor(stake: Stake, worth: Worth, [w, wg, wb, l, lg, lb]: Chances) {
+  constructor(stake: Stake, worth: Worth, efficiency: number, [w, wg, wb, l, lg, lb]: Chances) {
+    this.#efficiency = efficiency;
     this.#worth = worth;
     this.#needs = stake.needs ?? [Infinity, Infinity];
     const [win, lose] = [w + wg + wb, l + lg + lb];
@@ -96,7 +102,7 @@ class Prospects {
 
   at(win: number, value: number, owner: Owner): number {
     const never = along([[0, this.#end(-1, value)], [1, this.#end(1, value)]], win);
-    return EFFICIENCY * along(this.#perfect(value, owner), win) + (1 - EFFICIENCY) * never;
+    return this.#efficiency * along(this.#perfect(value, owner), win) + (1 - this.#efficiency) * never;
   }
 
   /** How fast the worth of an accepted double grows with the chance of winning. */
@@ -136,6 +142,7 @@ export function advise(judge: Judge, position: Pips, stake: Stake): Advice {
   const { value } = stake;
   const worth = worthOf(stake);
   const owner: Owner = stake.owned ? 1 : 0;
+  const efficiency = EFFICIENCY[inContact(position) ? 'contact' : 'race'];
   const total: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
   const sum = { roll: 0, take: 0, losers: 0 };
   for (let a = 1; a <= 6; a++) {
@@ -152,7 +159,7 @@ export function advise(judge: Judge, position: Pips, stake: Stake): Advice {
       const [w, wg, wb, l, lg, lb] = judge.chances(after);
       const mine: Chances = [l, lg, lb, w, wg, wb];
       const win = winning(mine);
-      const next = new Prospects(stake, worth, mine);
+      const next = new Prospects(stake, worth, efficiency, mine);
       const times = a === b ? 1 : 2;
       mine.forEach((chance, i) => (total[i]! += (chance * times) / 36));
       sum.roll += (next.theirs(win, value, owner) * times) / 36;
@@ -162,7 +169,7 @@ export function advise(judge: Judge, position: Pips, stake: Stake): Advice {
   }
   const win = winning(total);
   // From how far the answer is from being a toss-up, so the two always agree.
-  const spare = (sum.take - worth(value)) / new Prospects(stake, worth, total).slope(win, value);
+  const spare = (sum.take - worth(value)) / new Prospects(stake, worth, efficiency, total).slope(win, value);
   return {
     win,
     gammons: total[1] + total[2],

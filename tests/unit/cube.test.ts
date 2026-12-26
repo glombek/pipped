@@ -129,6 +129,13 @@ describe('advice about the cube', () => {
     expect(gain(at(116), 'take')).toBeLessThan(0);
   });
 
+  // Close positions that GNU Backgammon wouldn't double yet either.
+  test.each(['..bbCbcbb...B...b..CBCB...', '.b.bbBb.c...Ba.cABCB..BA..'])('waits a little while anyone can still be hit: %s', (position) => {
+    const advice = adviseOn(judge, position, FRESH);
+    expect(gain(advice, 'double')).toBeLessThan(-0.01);
+    expect(doublingTip(advice, FRESH, 'Red')).toBeUndefined();
+  });
+
   test('knows the usual advice for matches', () => {
     const at = (value: number, ...needs: [number, number]) => adviseOn(judge, START, { value, owned: false, needs });
     // Needing two each, doubling is right almost at once. After the Crawford game, whoever's behind doubles at once.
