@@ -27,7 +27,7 @@ cd generator && cargo build --release && cd ..
 npm run test:engine  # compares the app's rules with wildbg's over 100,000 positions
 ```
 
-**Blot** has its own puzzles in `public/challenges/blot`. Add `--game blot` to either command to work on them.
+**Blot** and **Bear off** have their own in `public/challenges/blot` and `public/challenges/bear-off`. Add `--game blot` or `--game bear-off` to either command to work on them.
 
 ## The computer player
 

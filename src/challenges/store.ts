@@ -87,7 +87,7 @@ export class Store extends Keep {
     this.#game = game;
   }
 
-  #key = (number: number): string => `pipped:${this.#game.folder ?? this.#game.type}:${number}`;
+  #key = (number: number): string => `pipped:${this.#game.type}:${number}`;
 
   load(number: number): Saved | undefined {
     return readable(this.read(this.#key(number)), number, this.#game);
@@ -101,11 +101,11 @@ export class Store extends Keep {
     return { schema: 1, type: this.#game.type, number, scoring: this.#game.scoring.lines.version, startedOn: today, choices: [], losses: [], rolls: [] };
   }
 
-  /** Days of On a roll in a row, each finished and started on its own day. Today not played yet doesn't break it. */
+  /** Days in a row, each finished and started on its own day. Today not played yet doesn't break it. */
   streak(today: number, launch: Day): number {
     const counts = (n: number) => {
       const s = this.load(n);
-      return s !== undefined && isFinished(s) && s.startedOn === dayOf(n, launch);
+      return s !== undefined && isFinished(s, this.#game) && s.startedOn === dayOf(n, launch);
     };
     let n = counts(today) ? today : today - 1;
     let days = 0;
