@@ -33,12 +33,15 @@ export function decodeTries(fragment: string): SharedResult | undefined {
   return ok ? result : undefined;
 }
 
+export const triesLines = (losses: readonly number[]): string[] => [
+  losses.length === 1 ? 'Spot on! Got it in 1' : headline(losses),
+  losses.map((l) => SCORING.marks[markFor(l)].emoji).join(''),
+];
+
 export function shareTries(number: number, result: SharedResult, page: string): string {
-  const { losses } = result;
   return [
     `Pipped: ${BLOT.name} #${number}`,
-    losses.length === 1 ? 'Spot on! Got it in 1' : headline(losses),
-    losses.map((l) => SCORING.marks[markFor(l)].emoji).join(''),
+    ...triesLines(result.losses),
     resultLink(page, number, result),
   ].join('\n');
 }

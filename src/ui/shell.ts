@@ -1,6 +1,7 @@
 import { MAX_NAME, cleanName } from '../challenges/share.ts';
 import type { Keep } from '../challenges/store.ts';
 import { SCORING, type Lines, type Mark } from '../core/scoring.ts';
+import { allDone, shareDay } from '../game/today.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
 
@@ -88,13 +89,11 @@ export function deviceStorage(): Storage | undefined {
   }
 }
 
-/** The name box and share button. `message` gets the player's name. */
-export function sharing(store: Keep, text: string, message: (name: string) => string): HTMLElement {
-  const name = h('input', { id: 'name', type: 'text', maxlength: MAX_NAME, autocomplete: 'given-name', value: store.name, placeholder: 'Optional' });
-  name.addEventListener('change', () => (store.name = cleanName(name.value)));
+/** A share button, and the place where it says what happened. */
+function shareButton(text: string, kind: string, message: () => string): HTMLElement[] {
   const said = h('p', { class: 'fine', 'aria-live': 'polite' });
   const share = async () => {
-    const words = message(cleanName(name.value));
+    const words = message();
     if (navigator.share) {
       try {
         return await navigator.share({ text: words });
@@ -112,8 +111,20 @@ export function sharing(store: Keep, text: string, message: (name: string) => st
       box.select();
     }
   };
+  return [h('button', { type: 'button', class: kind, onclick: () => void share() }, draw.shareIcon(), text), said];
+}
+
+/** The name box and share button. `message` gets the player's name. */
+export function sharing(store: Keep, text: string, message: (name: string) => string): HTMLElement {
+  const name = h('input', { id: 'name', type: 'text', maxlength: MAX_NAME, autocomplete: 'given-name', value: store.name, placeholder: 'Optional' });
+  name.addEventListener('change', () => (store.name = cleanName(name.value)));
   return h('div', { class: 'sharing' },
     h('label', { for: 'name' }, 'Your name, for friends'), name,
-    h('button', { type: 'button', class: 'main', onclick: () => void share() }, draw.shareIcon(), text),
-    said);
+    ...shareButton(text, 'main', () => message(cleanName(name.value))));
+}
+
+/** Shares a whole day's games in one message, once they're all finished. Uses the name given before, if any. */
+export function shareAll(store: Keep, number: number, results: (number[] | undefined)[]): HTMLElement | false {
+  return allDone(results) && h('div', { class: 'sharing' },
+    ...shareButton('Share all 4 daily games', 'second', () => shareDay(number, { results, name: store.name }, new URL('./daily', location.href).href)));
 }

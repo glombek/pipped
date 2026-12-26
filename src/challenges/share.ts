@@ -48,13 +48,18 @@ export function decodeResult(fragment: string, game: Game = ON_A_ROLL): SharedRe
 export const resultLink = (page: string, number: number, result: SharedResult, scoring = STANDARD): string =>
   `${page}?c=${number}#${encodeResult(result, scoring)}`;
 
+/** A score and its marks. */
+export function scoreLines(losses: readonly number[], { scoring, cheer }: Game): string[] {
+  return [
+    `${scoring.totalScore(losses)}/100${scoring.isPerfect(losses) && cheer ? ` ${cheer}` : ''}`,
+    losses.map((l) => SCORING.marks[scoring.markFor(l)].emoji).join(''),
+  ];
+}
+
 export function shareText(number: number, result: SharedResult, page: string, game: Game = ON_A_ROLL): string {
-  const { losses } = result;
-  const { isPerfect, markFor, totalScore } = game.scoring;
   return [
     `Pipped: ${game.name} #${number}`,
-    `${totalScore(losses)}/100${isPerfect(losses) && game.cheer ? ` ${game.cheer}` : ''}`,
-    losses.map((l) => SCORING.marks[markFor(l)].emoji).join(''),
+    ...scoreLines(result.losses, game),
     resultLink(page, number, result, game.scoring),
   ].join('\n');
 }

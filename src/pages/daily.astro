@@ -1,0 +1,18 @@
+---
+import Page from '../layouts/Page.astro';
+import { gradients } from '../ui/drawings.ts';
+const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
+---
+
+<Page
+  title="Daily games | Pipped: daily backgammon"
+  description="Four games of backgammon, new every day. Same positions and rolls for everyone. Who does better?"
+  preview="home.png"
+>
+  <Fragment set:html={gradients} />
+  <main id="app" data-base={base}>
+    <p class="loading">Looking up the games…</p>
+    <noscript>Pipped needs JavaScript to run.</noscript>
+  </main>
+  <script src="../ui/day-main.ts"></script>
+</Page>

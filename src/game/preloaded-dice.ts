@@ -14,6 +14,9 @@ export function levelFor(number: number): Level {
   const chance = rolls(`preloaded-dice how good ${number}`).chance(0);
   return chance < 0.65 ? 'medium' : chance < 0.9 ? 'easy' : 'hard';
 }
+/** Where a game is saved. */
+export const matchKey = (number: number): string => `pipped:${PRELOADED_DICE.type}:${number}`;
+
 export const rollsFor = (number: number): Rolls => rolls(`preloaded-dice ${number}`);
 
 /** "Won by 34 pips", with the pips the loser still had to go. */
@@ -42,10 +45,11 @@ export function decodeGame(fragment: string): SharedResult | undefined {
   return result && unpack(result) ? result : undefined;
 }
 
+export const gameLines = (outcome: Outcome): string[] => [headline(outcome), (outcome.winner === 1 ? '⚪' : '🔴').repeat(outcome.points)];
+
 export const shareGame = (number: number, outcome: Outcome, name: string, page: string): string =>
   [
     `Pipped: ${PRELOADED_DICE.name} #${number}`,
-    headline(outcome),
-    (outcome.winner === 1 ? '⚪' : '🔴').repeat(outcome.points),
+    ...gameLines(outcome),
     resultLink(page, number, pack(outcome, name)),
   ].join('\n');

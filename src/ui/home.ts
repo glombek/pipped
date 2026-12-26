@@ -7,8 +7,9 @@ import { totalScore } from '../core/scoring.ts';
 import { engineFile } from '../engine/brain.ts';
 import { outcome, position, readMatch } from '../game/match.ts';
 import { unfinished } from './casual.ts';
-import { matchKey } from './preloaded-dice.ts';
-import { Shell, deviceStorage } from './shell.ts';
+import { matchKey } from '../game/preloaded-dice.ts';
+import { dayResults } from '../game/today.ts';
+import { Shell, deviceStorage, shareAll } from './shell.ts';
 
 /** The list of games. The page itself is plain links; this adds how today went. */
 export class Home extends Shell {
@@ -24,10 +25,13 @@ export class Home extends Shell {
     void this.#today(BLOT, ({ losses }) => isOver(losses) && headline(losses));
     void this.#today(BEAR_OFF, (saved) => isFinished(saved, BEAR_OFF) && `${BEAR_OFF.scoring.totalScore(saved.losses)}/100`);
     const keep = new Keep(deviceStorage());
-    const match = readMatch(keep.read(matchKey(numberOn(localDay(), LAUNCH))));
+    const number = numberOn(localDay(), LAUNCH);
+    const match = readMatch(keep.read(matchKey(number)));
     const end = match && outcome(position(match));
     if (match) this.#say(PRELOADED_DICE.type, end ? (end.winner === 1 ? 'Won' : 'Lost') : 'Carry on');
     if (unfinished(keep, FREE_PLAY) || unfinished(keep, FREE_PLAY, true)) this.#say(FREE_PLAY.type, 'Carry on');
+    const all = shareAll(keep, number, dayResults(deviceStorage(), number));
+    if (all) document.querySelector('.fine')!.before(all);
     // The computer player, for later. Under a megabyte, but not everyone wants that now.
     if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void engineFile(this.#base).catch(() => undefined);
     // Coming back from a game can show the page just as it was left.

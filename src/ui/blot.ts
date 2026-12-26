@@ -193,6 +193,7 @@ export class Blot extends Daily {
         h('ol', { class: 'rows' }, ...grades.map(row),
           !solved && h('li', {}, h('div', { class: 'row answer' }, h('span', {}, 'Best'), h('strong', { class: 'when' }, notation(bestSteps)), h('span', {}, `${percent(best.win)} to win`)))),
         this.#sharing(saved, 'Share result'),
+        this.onward(saved.number),
         button('What the marks mean', () => this.#help(saved.number), 'quiet'),
         button('All puzzles', () => this.history(), 'quiet')),
     );
@@ -235,6 +236,7 @@ export class Blot extends Daily {
         row(who, friend.losses),
         row('You', saved.losses),
         this.#sharing(saved, 'Send yours back'),
+        this.onward(saved.number),
         button('Your full result', () => {
           this.friend = undefined;
           void this.#result(saved);

@@ -3,7 +3,7 @@ import type { SharedResult } from '../challenges/share.ts';
 import { Keep } from '../challenges/store.ts';
 import { localDay } from '../core/dates.ts';
 import { Brain, engineFile } from '../engine/brain.ts';
-import { decodeGame, headline, levelFor, rating, rollsFor, shareGame, unpack } from '../game/preloaded-dice.ts';
+import { decodeGame, headline, levelFor, matchKey, rating, rollsFor, shareGame, unpack } from '../game/preloaded-dice.ts';
 import { LEVELS } from '../engine/player.ts';
 import { begin, outcome, position, readMatch, type Match, type Outcome } from '../game/match.ts';
 import { Daily } from './daily.ts';
@@ -13,8 +13,6 @@ import { brand, button, deviceStorage, header, sharing, tapping } from './shell.
 import { Table, finished, margin, verdict } from './table.ts';
 
 const detail = (number: number, { level }: Match): string => `#${number} · ${LEVELS[level ?? levelFor(number)].label}`;
-
-export const matchKey = (number: number): string => `pipped:${GAME.type}:${number}`;
 
 /** A whole game a day against the computer. Everyone gets the same rolls, turn by turn. */
 export class PreloadedDice extends Daily {
@@ -105,6 +103,7 @@ export class PreloadedDice extends Daily {
       board,
       h('div', { class: 'below' },
         this.#sharing(number, end, 'Share result'),
+        this.onward(number),
         dice,
         button('How it works', () => this.#help(number), 'quiet'),
         button('All games', () => this.history(), 'quiet')),
@@ -132,6 +131,7 @@ export class PreloadedDice extends Daily {
         row(who, theirs),
         row('You', mine),
         this.#sharing(number, mine, 'Send yours back'),
+        this.onward(number),
         button('Your full result', () => {
           this.friend = undefined;
           this.enter(number);

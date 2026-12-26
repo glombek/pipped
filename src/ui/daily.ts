@@ -1,9 +1,11 @@
 import type { Named } from '../challenges/games.ts';
 import { Unavailable, type Index } from '../challenges/load.ts';
 import { linkedNumber, type SharedResult } from '../challenges/share.ts';
+import { Keep } from '../challenges/store.ts';
 import { dayOf, formatDay, localDay, numberOn } from '../core/dates.ts';
 import { h } from './dom.ts';
-import { Shell, brand, button } from './shell.ts';
+import { DAILY, dayResults, gameLink, nextGame, rivalFor } from '../game/today.ts';
+import { Shell, brand, button, deviceStorage, shareAll } from './shell.ts';
 
 /** Where a game finds out what's on, and saves the days ahead for playing offline. */
 export interface Source {
@@ -14,6 +16,7 @@ export interface Source {
 /** What every daily game has in common: today's round, the earlier ones, and links from friends. */
 export abstract class Daily extends Shell {
   protected page: string;
+  #type: string;
   #source: Source;
   protected index!: Index;
   protected friend: { number: number; result: SharedResult } | undefined;
@@ -27,6 +30,7 @@ export abstract class Daily extends Shell {
   constructor(root: HTMLElement, base: string, game: Named, source: Source) {
     super(root);
     this.page = new URL(`${base}${game.type}`, location.href).href;
+    this.#type = game.type;
     this.#source = source;
   }
 
@@ -108,6 +112,19 @@ export abstract class Daily extends Shell {
       rows.length > 0 ? h('ul', { class: 'rows' }, ...rows) : h('p', {}, `The first ${noun} hasn’t opened yet.`),
       button('Back to today', () => this.home(today)),
     );
+  }
+
+  /** After a finished round: the next of that day's games, then how the day went against a friend, or a way to share it. */
+  protected onward(number: number): HTMLElement | false {
+    const keep = new Keep(deviceStorage());
+    const results = dayResults(deviceStorage(), number);
+    const rival = rivalFor(keep, number);
+    const next = nextGame(results, this.#type);
+    if (next >= 0) {
+      const dated = number === this.today ? '' : ` #${number}`;
+      return h('a', { class: 'second', href: gameLink(next, number, this.today, rival) }, `Next: ${DAILY[next]!.name}${dated}`);
+    }
+    return rival ? h('a', { class: 'second', href: `./daily?c=${number}` }, `All 4 games against ${rival.name || 'your friend'}`) : shareAll(keep, number, results);
   }
 
   protected problem(error: unknown, retry: () => void): void {

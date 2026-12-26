@@ -274,6 +274,7 @@ export class App extends Daily {
             h('div', { class: 'total' }, h('p', { class: 'score' }, h('strong', {}, '100'), h('span', {}, '/100')), praise),
             h('div', { class: 'marks wide' }, ...saved.losses.map(() => draw.mark('best')))),
           this.sharing(saved, 'Share result'),
+          this.onward(saved.number),
           button('Review your moves', () => this.results(saved, true), 'quiet')),
       );
       return;
@@ -285,6 +286,7 @@ export class App extends Daily {
       this.rows(saved),
       h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
       this.sharing(saved, 'Share result'),
+      this.onward(saved.number),
       button('What the marks mean', () => this.help(saved.number), 'quiet'),
       button('All challenges', () => this.history(), 'quiet'),
     );
@@ -317,6 +319,7 @@ export class App extends Daily {
         row(who, friend.losses),
         row('You', saved.losses),
         this.sharing(saved, 'Send yours back'),
+        this.onward(saved.number),
         button('Your full result', () => {
           this.friend = undefined;
           this.results(saved);

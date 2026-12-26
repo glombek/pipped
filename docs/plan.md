@@ -139,6 +139,13 @@ Five decisions a day at `/bear-off`, played like On a roll and sharing its launc
 
 The mini games (On a roll, Blot and Bear off) are three small tiles in a row under one heading, and the full games (Preloaded dice and Free play) are larger cards under another. All five fit on a phone's screen without scrolling, which the owner asked for. A browser test checks the sizes. Every game but Free play has a small "Daily" tab in its corner.
 
+### A whole day together
+
+- **Next:** a finished daily game leads to the next one that isn't finished: On a roll, Blot, Bear off, then Preloaded dice. A round from an earlier day leads through that day's games.
+- **Share all:** once all four are finished, the same place on every result, and the home page, has a button that shares them in one message with one link.
+- **`/daily?c=42#<results>`** is where that link goes. A friend plays the same four games, sees the sender's result for each only after finishing it, then who won more games. The challenge is kept on their device (`pipped:challenge:<number>`), so they can stop part way through. The newest challenge for a day replaces an earlier one.
+- The fragment holds each game's own result, then the name, joined with dashes. Each part is checked as that game's own link would be (`src/game/today.ts`).
+
 ### Scoring **[default, tune in playtesting]**
 
 For each decision, `loss = best equity - chosen equity`.
