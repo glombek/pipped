@@ -33,11 +33,16 @@ test('mini games and full games are separate groups @base', async ({ page }) => 
 test('each game says what it is and how today went @base', async ({ page }) => {
   await played(page);
   await page.goto('');
-  await expect(page.getByRole('link', { name: 'On a roll Eight decisions, one best move each. Daily 100/100' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Blot One position. Three tries to find the best move. Daily Blotted it!' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'On a roll Eight decisions, one best move each. Finished 100/100' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Blot One position. Three tries to find the best move. Finished Blotted it!' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Bear off Clear your checkers. Don’t get hit. Daily Carry on' })).toBeVisible();
   await expect(page.getByRole('link', { name: /^Preloaded dice .+ Daily Play$/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /^Free play .+ Play$/ })).toBeVisible();
+  // Finished ones have a green tick in place of the word.
+  for (const [type, colour] of [['on-a-roll', 'rgb(111, 220, 140)'], ['blot', 'rgb(111, 220, 140)'], ['bear-off', 'rgb(255, 216, 77)'], ['preloaded-dice', 'rgb(255, 216, 77)']]) {
+    await expect(page.locator(`[data-game=${type}] .daily`)).toHaveCSS('background-color', colour!);
+  }
+  await expect(page.locator('.daily svg')).toHaveCount(2);
   await expect(page.getByRole('link', { name: /^Free play/ })).not.toContainText('Daily');
 });
 
@@ -60,9 +65,9 @@ for (const [width, height, top, bottom] of [[393, 852, 59, 34], [390, 844, 0, 0]
         expect(box.x, name).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, name).toBeLessThanOrEqual(width);
         expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(44);
-        // The Daily tab covers neither the name nor how today went.
+        // The Daily tab, or its tick, covers neither the name nor how today went.
         if (name !== 'Free play') {
-          const daily = (await link.getByText('Daily', { exact: true }).boundingBox())!;
+          const daily = (await link.locator('.daily').boundingBox())!;
           for (const other of ['strong', '.status']) {
             const words = (await link.locator(other).boundingBox())!;
             expect(daily.y + daily.height <= words.y || daily.x >= words.x + words.width, `${name} ${other}`).toBe(true);

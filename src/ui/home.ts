@@ -8,7 +8,9 @@ import { engineFile } from '../engine/brain.ts';
 import { outcome, position, readMatch } from '../game/match.ts';
 import { unfinished } from './casual.ts';
 import { matchKey } from '../game/preloaded-dice.ts';
-import { dayResults } from '../game/today.ts';
+import { DAILY, dayResults } from '../game/today.ts';
+import { h } from './dom.ts';
+import { tickIcon } from './drawings.ts';
 import { Shell, deviceStorage, shareAll } from './shell.ts';
 
 /** The list of games. The page itself is plain links; this adds how today went. */
@@ -30,7 +32,9 @@ export class Home extends Shell {
     const end = match && outcome(position(match));
     if (match) this.#say(PRELOADED_DICE.type, end ? (end.winner === 1 ? 'Won' : 'Lost') : 'Carry on');
     if (unfinished(keep, FREE_PLAY) || unfinished(keep, FREE_PLAY, true)) this.#say(FREE_PLAY.type, 'Carry on');
-    const all = shareAll(keep, number, dayResults(deviceStorage(), number));
+    const results = dayResults(deviceStorage(), number);
+    DAILY.forEach(({ type }, i) => results[i] && this.#tick(type));
+    const all = shareAll(keep, number, results);
     if (all) document.querySelector('.fine')!.before(all);
     // The computer player, for later. Under a megabyte, but not everyone wants that now.
     if (!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData) void engineFile(this.#base).catch(() => undefined);
@@ -51,6 +55,13 @@ export class Home extends Shell {
     void loader.keepAhead(today, index.last);
     const saved = new Store(deviceStorage(), game).load(today);
     if (saved?.losses.length) this.#say(game.type, result(saved) || 'Carry on');
+  }
+
+  /** Finished today, so the Daily tab becomes a tick. */
+  #tick(type: string): void {
+    const tab = document.querySelector(`[data-game="${type}"] .daily`)!;
+    tab.classList.add('done');
+    tab.replaceChildren(h('span', { class: 'sr-only' }, 'Finished'), tickIcon());
   }
 
   #say(type: string, words: string): void {

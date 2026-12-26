@@ -9,6 +9,7 @@
   --line: #1f6270;
   --red: #ff5a48;
   --gold: #ffd84d;
+  --green: #6fdc8c;
   color-scheme: dark;
 }
 /* Pinching zooms, but tapping twice doesn't. See zoom.ts. */
@@ -190,6 +191,9 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 
 /* A tab in the corner of each game that changes every day. */
 .games .daily { position: absolute; top: 0; right: 0; padding: 3px 10px 4px 9px; border-bottom-left-radius: 10px; background: var(--gold); color: var(--ground); font-size: 14px; line-height: 1; font-weight: 700; }
+/* A tick once it's finished. */
+.games .daily.done { background: var(--green); }
+.games .daily .icon { display: block; width: 18px; height: 14px; padding: 0; background: none; stroke-width: 4; }
 
 /* The mini games, three to a row. With very large text there are fewer, so nothing is cut off. */
 .minis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2em), 1fr)); gap: 8px; }
