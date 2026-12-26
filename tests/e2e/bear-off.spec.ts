@@ -118,7 +118,7 @@ test('Bear off: a move the numbers don’t explain gets a reason @base', async (
   await page.goto('bear-off');
   await button(page, `Play challenge #${n}`).click();
   await playMove(page, decision, position);
-  for (const said of words) await expect(page.locator('.why')).toContainText(said);
+  await expect(page.locator('.why')).toHaveText(words);
 });
 
 test('Bear off: reloading part way through, then choosing another day @base', async ({ page }) => {
@@ -219,7 +219,7 @@ for (const [name, width, height] of [['small', 360, 640], ['tall', 390, 844], ['
     // The most there is to say: a reason, as well as the rolls.
     const [most] = explained;
     const another = explained.find(({ n }) => n !== most!.n);
-    for (const { n, decision, position } of [most!, another ?? most!]) {
+    for (const { n, decision, position, words } of [most!, another ?? most!]) {
       await openOn(page, n);
       await page.goto('about:blank');
       await page.goto('bear-off');
@@ -228,7 +228,7 @@ for (const [name, width, height] of [['small', 360, 640], ['tall', 390, 844], ['
       await button(page, `Play challenge #${n}`).click();
       await fits('Confirm move');
       await playMove(page, decision, position);
-      await expect(page.locator('.why')).toBeVisible();
+      await expect(page.locator('.why')).toHaveText(words);
       await fits('Continue from the best move');
       const board = (await page.locator('.surface').boundingBox())!;
       expect(board.width).toBeGreaterThan(200);

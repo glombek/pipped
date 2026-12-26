@@ -202,7 +202,10 @@ describe('the published rounds', () => {
         const said = reasons(g).join(' ');
         const numbers = /^.*?(\d+) of your next 36 rolls.*, (none|only (\d+)) will\.$/.exec(said);
         if (numbers) expect([Number(numbers[1]), Number(numbers[3] ?? 0)]).toEqual([mine, best].map((o) => awkwardRolls(decode(o.position))));
-        expect(said.includes('hits a red checker')).toBe(g.mark !== 'best' && decode(best.position)[0]! < decode(mine.position)[0]!);
+        // Red's checkers on the bar count below zero, and some may be there already.
+        const barred = (o: { position: string }) => -decode(o.position)[0]!;
+        const more = g.mark !== 'best' && barred(best) > barred(mine);
+        expect(/hits (a|more than one) red checker/.exec(said)?.[1]).toBe(!more ? undefined : barred(best) + decision.position[0]! > 1 ? 'more than one' : 'a');
         // Whatever costs something either shows in the numbers or gets a reason.
         if (g.mark !== 'best' && best.risk!.off <= off && best.risk!.shots >= hit) expect(said).not.toBe('');
       }

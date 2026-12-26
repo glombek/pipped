@@ -61,17 +61,16 @@ const WORTH_SAYING = 4;
 /** Why the best move beats the one played, where the checkers off and the shots don't already show it. */
 export function reasons({ chosen, best, mark, chosenSteps, bestSteps }: Grade): string[] {
   if (mark === 'best') return [];
-  const found: string[] = [];
-  const more = hits(bestSteps) - hits(chosenSteps);
-  if (more > 0) found.push(`The best move hits ${hits(bestSteps) > 1 ? 'more than one red checker, and they have' : 'a red checker, which has'} to start again from the bar.`);
+  // A hit says enough, and small screens have no room for more.
+  if (hits(bestSteps) > hits(chosenSteps)) {
+    return [`The best move hits ${hits(bestSteps) > 1 ? 'more than one red checker, and they have' : 'a red checker, which has'} to start again from the bar.`];
+  }
   const safer = chosen.risk!.shots - best.risk!.shots;
   const extraOff = best.risk!.off - chosen.risk!.off;
   // A roll or two fewer doesn't explain giving up a checker.
   const obvious = extraOff > 0 || safer > 2 || (safer > 0 && extraOff === 0);
-  if (obvious) return found;
+  if (obvious) return [];
   const [yours, theirs] = [chosen, best].map((o) => awkwardRolls(decode(o.position))) as [number, number];
-  if (yours - theirs >= WORTH_SAYING) {
-    found.push(`If Red stays put, ${yours} of your next 36 rolls will force you to leave a checker open. After the best move, ${theirs === 0 ? 'none' : `only ${theirs}`} will.`);
-  }
-  return found;
+  if (yours - theirs < WORTH_SAYING) return [];
+  return [`If Red stays put, ${yours} of your next 36 rolls will force you to leave a checker open. After the best move, ${theirs === 0 ? 'none' : `only ${theirs}`} will.`];
 }
