@@ -37,12 +37,14 @@ jobs:
       - name: Generate what is missing
         run: |
           today="$(date -u +%F)"
-          ./generator/target/release/pipped-generator generate --ahead 90 --today "$today" --max-minutes 200
-          ./generator/target/release/pipped-generator generate --game blot --ahead 90 --today "$today" --max-minutes 60
+          ./generator/target/release/pipped-generator generate --ahead 90 --today "$today" --max-minutes 150
+          ./generator/target/release/pipped-generator generate --game blot --ahead 90 --today "$today" --max-minutes 40
+          ./generator/target/release/pipped-generator generate --game bear-off --ahead 90 --today "$today" --max-minutes 100
       - name: Validate every file
         run: |
           ./generator/target/release/pipped-generator validate
           ./generator/target/release/pipped-generator validate --game blot
+          ./generator/target/release/pipped-generator validate --game bear-off
       - id: commit
         name: Commit new challenges
         env:

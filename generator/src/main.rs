@@ -34,13 +34,7 @@ impl Which {
     }
 
     fn folder(self, dir: Option<PathBuf>) -> PathBuf {
-        // Bear off's rounds are only a trial, and will be replaced. Published ones never change, so
-        // they get a folder of their own.
-        let name = match self {
-            Which::BearOff => "bear-off-trial",
-            _ => self.game().kind,
-        };
-        dir.unwrap_or_else(|| Path::new("public/challenges").join(name))
+        dir.unwrap_or_else(|| Path::new("public/challenges").join(self.game().kind))
     }
 }
 
@@ -195,7 +189,13 @@ fn generate(
         let challenge = match which {
             Which::OnARoll => build::build(&analyst, number)?,
             Which::Blot => puzzle::build(&analyst, number)?,
-            Which::BearOff => bear::build(&analyst, number, &mut tally)?,
+            Which::BearOff => {
+                // Bear off never asks the same thing twice, so a round depends on the ones before it.
+                let earlier: Vec<Challenge> = (1..number)
+                    .map(|n| validate::read(&dir.join(format!("{n}.json"))))
+                    .collect::<Result<_, _>>()?;
+                bear::build(&analyst, number, &earlier, &mut tally)?
+            }
         };
         validate::challenge(&challenge, which.game(), number)?;
         let json = serde_json::to_string(&challenge).map_err(|e| e.to_string())? + "\n";

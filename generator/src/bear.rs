@@ -4,13 +4,17 @@ use crate::build::{Roll, decision, dice, loss, roll};
 use crate::format::*;
 use engine::dice::ALL_21;
 use engine::position::{GameState, O_BAR, Position, STARTING, X_BAR};
+use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Bump whenever the same number would produce a different challenge.
-pub const PICKER: u32 = 1;
+pub const PICKER: u32 = 2;
 /// What a simple habit must cost for a decision to count as a question.
 const TRAP: f64 = 0.06;
+const GLANCE_TRAP: f64 = 0.03;
+const GLANCE_FREE: f64 = 0.05;
 /// As good as best.
 const FREE: f64 = 0.02;
 /// How far the best move must lead, at a quick look and when played out.
@@ -20,16 +24,30 @@ const GAP: f64 = 0.02;
 const TRADE_OFFS: usize = 2;
 /// At least this many beat even a sensible rule, and at most this many are about hitting.
 const HARD: usize = 1;
-const MOST_HITS: usize = 1;
+/// This many rounds at the start have no more hard ones than that, as everyone is new to the game.
+const GENTLE: usize = 3;
+const MOST_HITS: usize = 2;
 /// With fewer checkers than this, the last decisions run out of choices.
 const FEWEST_TO_START: u8 = 9;
 /// The player's winning chance at the start of a round.
 const IN_DOUBT: std::ops::RangeInclusive<f64> = 0.2..=0.85;
+/// Of a round's stored replies, at most this many leave the opponent unable to move.
+const MOST_STUCK: usize = 1;
+/// Decisions with the same roll in one round.
+const MOST_SAME_ROLL: usize = 2;
+/// The same checkers and roll never come up twice. For this many rounds, nor does anything much like them.
+const REMEMBERED: usize = 30;
+/// Rounds to wait before teaching "a shot is coming anyway, so take a checker off" again.
+const NUDGE_REST: usize = 2;
+/// Rounds to wait before opening with the same roll again.
+const OPENING_REST: usize = 3;
+/// Fewer awkward rolls than this isn't much of a reason. The app gives it as one from here too.
+const CLEARLY_FEWER: u8 = 4;
 const FEWEST_MOVES: usize = 3;
 const MOST_MOVES: usize = 30;
 /// Opponent's rolls to try after each move, and positions to look at in all, before moving on to another game.
 const REPLIES: usize = 3;
-const BUDGET: u32 = 40;
+const BUDGET: u32 = 100;
 /// More of them for a round that got as far as being played out.
 const EXTRA: u32 = 15;
 const TIME_LIMIT: Duration = Duration::from_secs(30 * 60);
@@ -117,7 +135,7 @@ struct Facts {
 }
 
 /// What a decision asks, once it's known to be a good question.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Question {
     kind: Kind,
     /// Taking the most off means leaving more shots than the safest move does.
@@ -127,10 +145,14 @@ struct Question {
     /// Even a sensible rule gets it wrong: hit if you can, otherwise take the most off that leaves
     /// no more than two shots over the fewest.
     hard: bool,
+    /// The best move leaves only a shot or two more than the least that can be managed.
+    nudge: bool,
 }
 
+const TOO_EASY: &str = "2 too easy";
+
 /// What a decision asks, or why it isn't a good question.
-fn question(before: &Position, moves: &[Move]) -> Result<Question, &'static str> {
+fn question(before: &Position, moves: &[Move], trap: f64) -> Result<Question, &'static str> {
     let facts: Vec<Facts> = moves
         .iter()
         .map(|m| Facts {
@@ -149,35 +171,28 @@ fn question(before: &Position, moves: &[Move]) -> Result<Question, &'static str>
     let sensible = |f: &Facts| (-i16::from(f.hits), f.shots.max(fewest + 2), -f.off, f.shots);
     let (greedy_cost, timid_cost) = (cost(&facts, greedy), cost(&facts, timid));
     let trade_off = facts.iter().min_by_key(|f| greedy(f)).unwrap().shots > fewest;
-    let (kind, trap) = if timid_cost.0 >= TRAP {
+    let (kind, mistake) = if timid_cost.0 >= trap {
         let bold = best.shots > fewest;
         (if bold { Bold } else { Ahead }, timid_cost)
-    } else if trade_off && greedy_cost.0 >= TRAP && timid_cost.0 <= FREE {
+    } else if trade_off && greedy_cost.0 >= trap && timid_cost.0 <= FREE {
         (Safe, greedy_cost)
     } else {
-        return Err("2 too easy");
+        return Err(TOO_EASY);
     };
-    if mostly_gammons(trap.0, trap.1) || mostly_gammons(facts[1].loss, facts[1].fewer_wins) {
+    if mostly_gammons(mistake.0, mistake.1) || mostly_gammons(facts[1].loss, facts[1].fewer_wins) {
         return Err("2 mostly about gammons");
-    }
-    if kind == Ahead && !best.hits {
-        // The page has to be able to say why, so the best move must make the next turn easier.
-        let habit = facts.iter().map(timid).min().unwrap();
-        let mut tempting = facts
-            .iter()
-            .zip(moves)
-            .filter(|(f, _)| timid(f) == habit && f.loss >= TRAP);
-        let after = awkward_rolls(&moves[0].position);
-        if tempting.any(|(_, m)| awkward_rolls(&m.position) <= after) {
-            return Err("2 no reason to give");
-        }
     }
     Ok(Question {
         kind,
         trade_off,
         hit: best.hits,
-        hard: cost(&facts, sensible).0 >= TRAP,
+        hard: cost(&facts, sensible).0 >= trap,
+        nudge: is_nudge(best.shots, fewest),
     })
+}
+
+fn is_nudge(best: i16, fewest: i16) -> bool {
+    fewest > 0 && (1..=2).contains(&(best - fewest))
 }
 
 /// What following a habit costs, in points and in wins. Moves it can't tell apart are averaged.
@@ -219,7 +234,17 @@ pub struct Tally(BTreeMap<&'static str, u64>);
 
 impl Tally {
     fn add(&mut self, what: &'static str) {
-        *self.0.entry(what).or_default() += 1;
+        self.count(what, 1);
+    }
+
+    fn count(&mut self, what: &'static str, n: u64) {
+        *self.0.entry(what).or_default() += n;
+    }
+
+    fn merge(&mut self, other: Tally) {
+        for (what, n) in other.0 {
+            self.count(what, n);
+        }
     }
 }
 
@@ -268,9 +293,35 @@ fn playable(legal: &[Position]) -> Result<(), &'static str> {
 }
 
 fn judge(position: &Position, moves: &[Move], gap: f64) -> Result<Question, &'static str> {
-    let asked = question(position, moves)?;
+    let asked = question(position, moves, TRAP)?;
     clear(moves, gap)?;
+    if !explained(position, moves, FREE) {
+        return Err("2 no reason to give");
+    }
     Ok(asked)
+}
+
+/// Whether the page can say what's wrong with every mistake. Fewer off or more shots speaks for
+/// itself. Otherwise the best move has to hit more, or leave clearly fewer awkward rolls next turn.
+fn explained(before: &Position, moves: &[Move], free: f64) -> bool {
+    let facts = |m: &Move| {
+        (
+            left(before) - left(&m.position),
+            shots(&m.position),
+            before.pip(O_BAR) - m.position.pip(O_BAR),
+        )
+    };
+    let (off, shot, hits) = facts(&moves[0]);
+    let mut least = None;
+    moves.iter().all(|m| {
+        let (its_off, its_shots, its_hits) = facts(m);
+        let puzzling = loss(moves, m) > free && its_off >= off && its_shots <= shot;
+        if !puzzling || hits > its_hits {
+            return true;
+        }
+        let least = *least.get_or_insert_with(|| awkward_rolls(&moves[0].position));
+        awkward_rolls(&m.position) >= least + CLEARLY_FEWER
+    })
 }
 
 const LOOKED_AT: [&str; BEAR_OFF.decisions] = [
@@ -281,9 +332,222 @@ const LOOKED_AT: [&str; BEAR_OFF.decisions] = [
     "0 positions looked at for decision 5",
 ];
 
+/// What the player sees of a question: where their own checkers are, and the roll. The opponent's
+/// side matters to the answer, but a player who met the rest before would feel they'd met it all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Asked {
+    home: [i8; 6],
+    dice: Roll,
+}
+
+impl Asked {
+    fn new(position: &Position, [a, b]: Roll) -> Self {
+        Self {
+            home: std::array::from_fn(|i| position.pip(i + 1).max(0)),
+            dice: [a.max(b), a.min(b)],
+        }
+    }
+
+    /// The same roll, with at most one checker moved, or two added or taken away.
+    fn is_like(&self, other: &Self) -> bool {
+        self.dice == other.dice && apart(&self.home, &other.home) <= 2
+    }
+}
+
+fn apart(a: &[i8; 6], b: &[i8; 6]) -> i8 {
+    a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum()
+}
+
+/// The ten rounds the game was tried out with, which people have played. They count as the rounds
+/// before the first.
+const TRIAL: [[(&str, Roll); 5]; 10] = [
+    [
+        ("223032", [6, 1]),
+        ("223040", [2, 1]),
+        ("233030", [2, 1]),
+        ("232030", [3, 2]),
+        ("232020", [4, 1]),
+    ],
+    [
+        ("232230", [4, 2]),
+        ("322220", [3, 1]),
+        ("330220", [4, 1]),
+        ("430300", [3, 1]),
+        ("430200", [3, 1]),
+    ],
+    [
+        ("323202", [2, 1]),
+        ("322202", [6, 3]),
+        ("323200", [2, 1]),
+        ("322200", [2, 1]),
+        ("402200", [3, 1]),
+    ],
+    [
+        ("222230", [4, 1]),
+        ("222220", [5, 2]),
+        ("223200", [2, 1]),
+        ("222200", [3, 1]),
+        ("230200", [3, 1]),
+    ],
+    [
+        ("232220", [5, 1]),
+        ("232300", [3, 1]),
+        ("232200", [3, 2]),
+        ("330200", [4, 1]),
+        ("230100", [2, 1]),
+    ],
+    [
+        ("323022", [3, 2]),
+        ("312022", [3, 1]),
+        ("320022", [4, 1]),
+        ("330030", [4, 1]),
+        ("330020", [5, 1]),
+    ],
+    [
+        ("332022", [5, 1]),
+        ("232012", [6, 1]),
+        ("232020", [2, 1]),
+        ("122020", [4, 2]),
+        ("223000", [2, 1]),
+    ],
+    [
+        ("122222", [6, 1]),
+        ("022221", [5, 4]),
+        ("222210", [2, 1]),
+        ("232200", [2, 1]),
+        ("122200", [2, 1]),
+    ],
+    [
+        ("203232", [6, 1]),
+        ("212231", [4, 2]),
+        ("223220", [4, 3]),
+        ("323020", [2, 1]),
+        ("322020", [4, 1]),
+    ],
+    [
+        ("231221", [2, 1]),
+        ("232220", [6, 1]),
+        ("232300", [2, 2]),
+        ("212200", [2, 2]),
+        ("212000", [4, 1]),
+    ],
+];
+
+/// The most of these that a round may ask.
+struct Limits {
+    nudges: usize,
+    hard: usize,
+}
+
+/// The rounds before this one, oldest first.
+pub struct History(Vec<Past>);
+
+struct Past {
+    asked: Vec<Asked>,
+    nudge: bool,
+}
+
+impl History {
+    pub fn new(earlier: &[Challenge]) -> Result<Self, String> {
+        let mut rounds: Vec<Past> = TRIAL
+            .iter()
+            .map(|round| Past {
+                asked: round
+                    .iter()
+                    .map(|(home, dice)| Asked {
+                        home: std::array::from_fn(|i| (home.as_bytes()[i] - b'0') as i8),
+                        dice: *dice,
+                    })
+                    .collect(),
+                nudge: false,
+            })
+            .collect();
+        for c in earlier {
+            rounds.push(Past {
+                asked: asked(c)?,
+                nudge: c.decisions.iter().any(|d| {
+                    let shots = |o: &Outcome| o.bear.map_or(0, |b| i16::from(b.shots));
+                    let fewest = d.results.iter().map(shots).min().unwrap_or(0);
+                    is_nudge(shots(&d.results[0]), fewest)
+                }),
+            });
+        }
+        Ok(Self(rounds))
+    }
+
+    fn last(&self, n: usize) -> &[Past] {
+        &self.0[self.0.len().saturating_sub(n)..]
+    }
+
+    /// Whether this question would feel new, `first` in a round or later.
+    fn is_new(&self, question: &Asked, first: bool) -> Result<(), &'static str> {
+        if self.0.iter().any(|r| r.asked.contains(question)) {
+            return Err("3 asked before");
+        }
+        let recent = self.last(REMEMBERED);
+        if recent
+            .iter()
+            .any(|r| r.asked.iter().any(|a| a.is_like(question)))
+        {
+            return Err("3 much like one asked lately");
+        }
+        if first {
+            let same_roll = |r: &Past| r.asked[0].dice == question.dice;
+            let same_start = |r: &Past| r.asked[0].home == question.home;
+            if self.last(OPENING_REST).iter().any(same_roll) || recent.iter().any(same_start) {
+                return Err("3 opening too much like a recent one");
+            }
+        }
+        Ok(())
+    }
+
+    fn limits(&self) -> Limits {
+        let first_rounds = self.0.len() < TRIAL.len() + GENTLE;
+        Limits {
+            nudges: usize::from(!self.last(NUDGE_REST).iter().any(|r| r.nudge)),
+            hard: if first_rounds { 1 } else { BEAR_OFF.decisions },
+        }
+    }
+}
+
+fn asked(c: &Challenge) -> Result<Vec<Asked>, String> {
+    c.decisions
+        .iter()
+        .map(|d| Ok(Asked::new(&decode(&d.position)?, d.dice)))
+        .collect()
+}
+
+/// Checks that no round asks what an earlier one did.
+pub fn check_repeats(rounds: &[Challenge]) -> Result<(), String> {
+    let mut seen = HashMap::new();
+    for c in rounds {
+        for question in asked(c)? {
+            if let Some(before) = seen.insert(question, c.number) {
+                return Err(format!("{} repeats a question from {before}", c.number));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A decision on the way to a round.
+struct Step {
+    position: Position,
+    choice: Candidate,
+    reply: Option<Reply>,
+}
+
+#[derive(Clone, Copy)]
+struct Reply {
+    dice: Roll,
+    /// The opponent can't move.
+    stuck: bool,
+}
+
 struct Search<'a> {
     analyst: &'a Analyst,
-    tally: &'a mut Tally,
+    history: &'a History,
+    tally: Tally,
     /// Decisions that deeper analysis threw out.
     dropped: HashSet<(String, Roll)>,
     /// Decisions it agreed with.
@@ -294,7 +558,7 @@ struct Search<'a> {
 
 impl Search<'_> {
     /// Every roll at `position` that makes a good question, by a quick look.
-    fn candidates(&mut self, position: &Position) -> Vec<Candidate> {
+    fn candidates(&mut self, position: &Position, so_far: &[Step]) -> Vec<Candidate> {
         let mut found = vec![];
         for a in 1..=6u8 {
             for b in 1..=a {
@@ -305,6 +569,14 @@ impl Search<'_> {
                     .map(Position::sides_switched)
                     .collect();
                 if let Err(why) = playable(&legal) {
+                    self.tally.add(why);
+                    continue;
+                }
+                if let Err(why) = self.is_new(position, [a, b], so_far) {
+                    self.tally.add(why);
+                    continue;
+                }
+                if let Err(why) = self.glance(position, [a, b], so_far) {
                     self.tally.add(why);
                     continue;
                 }
@@ -326,7 +598,7 @@ impl Search<'_> {
     fn extend(
         &mut self,
         position: Position,
-        so_far: &mut Vec<(Position, Candidate, Option<Roll>)>,
+        so_far: &mut Vec<Step>,
         rng: &mut fastrand::Rng,
     ) -> Option<Vec<Decision>> {
         if self.budget == 0 {
@@ -334,29 +606,33 @@ impl Search<'_> {
         }
         self.budget -= 1;
         self.tally.add(LOOKED_AT[so_far.len()]);
-        let mut options = self.candidates(&position);
+        let mut options = self.candidates(&position, so_far);
         rng.shuffle(&mut options);
         for option in options {
             if self.dropped.contains(&(encode(&position), option.dice)) {
                 continue;
             }
-            let mut asked: Vec<Question> = so_far.iter().map(|(_, c, _)| c.question).collect();
-            asked.push(option.question);
-            if !can_still_vary(&asked) {
+            if !self.can_add(so_far, option.question) {
                 self.tally.add("3 would make the round one-sided");
                 continue;
             }
             let after = option.moves[0].position;
             let depth = so_far.len();
             let key = (encode(&position), option.dice);
-            so_far.push((position, option, None));
+            so_far.push(Step {
+                position,
+                choice: option,
+                reply: None,
+            });
             if depth + 1 == BEAR_OFF.decisions {
                 if let Some(round) = self.confirm(so_far, rng) {
                     return Some(round);
                 }
             } else {
-                for (reply, next) in self.replies(&after, rng).into_iter().take(REPLIES) {
-                    so_far[depth].2 = Some(reply);
+                let stuck = so_far.iter().filter(|s| s.reply.is_some_and(|r| r.stuck));
+                let may_be_stuck = stuck.count() < MOST_STUCK;
+                for (reply, next) in self.replies(&after, may_be_stuck, rng) {
+                    so_far[depth].reply = Some(reply);
                     if let Some(round) = self.extend(next, so_far, rng) {
                         return Some(round);
                     }
@@ -369,7 +645,7 @@ impl Search<'_> {
             // An earlier decision may have been dropped, which makes everything after it pointless.
             if so_far
                 .iter()
-                .any(|(p, c, _)| self.dropped.contains(&(encode(p), c.dice)))
+                .any(|s| self.dropped.contains(&(encode(&s.position), s.choice.dice)))
             {
                 return None;
             }
@@ -377,41 +653,91 @@ impl Search<'_> {
         None
     }
 
-    /// The opponent's rolls that can't hit and leave the player with something to worry about.
-    fn replies(&mut self, after: &Position, rng: &mut fastrand::Rng) -> Vec<(Roll, Position)> {
+    /// The network at a glance is much faster than looking a roll ahead, and good enough to skip
+    /// most rolls that won't do.
+    fn glance(
+        &self,
+        position: &Position,
+        rolled: Roll,
+        so_far: &[Step],
+    ) -> Result<(), &'static str> {
+        let moves = self.analyst.quick(position, &dice(rolled));
+        match question(position, &moves, GLANCE_TRAP) {
+            Err(why) if why == TOO_EASY => return Err("2 too easy at a glance"),
+            Err(_) => return Ok(()),
+            Ok(question) => {
+                if !self.can_add(so_far, question) {
+                    return Err("3 one-sided at a glance");
+                }
+            }
+        }
+        if !explained(position, &moves, GLANCE_FREE) {
+            return Err("2 no reason to give at a glance");
+        }
+        Ok(())
+    }
+
+    fn can_add(&self, so_far: &[Step], question: Question) -> bool {
+        let mut asked: Vec<Question> = so_far.iter().map(|s| s.choice.question).collect();
+        asked.push(question);
+        can_still_vary(&asked, &self.history.limits())
+    }
+
+    fn is_new(&self, position: &Position, dice: Roll, so_far: &[Step]) -> Result<(), &'static str> {
+        let question = Asked::new(position, dice);
+        self.history.is_new(&question, so_far.is_empty())?;
+        let round = so_far
+            .iter()
+            .map(|s| Asked::new(&s.position, s.choice.dice));
+        if round.clone().any(|a| a.is_like(&question)) {
+            return Err("3 much like another in the round");
+        }
+        if round.filter(|a| a.dice == question.dice).count() == MOST_SAME_ROLL {
+            return Err("3 same roll too often in the round");
+        }
+        Ok(())
+    }
+
+    /// A few of the opponent's rolls that can't hit and leave the player with something to worry about.
+    fn replies(
+        &mut self,
+        after: &Position,
+        may_be_stuck: bool,
+        rng: &mut fastrand::Rng,
+    ) -> Vec<(Reply, Position)> {
         let theirs = after.sides_switched();
+        let mut rolls: Vec<Roll> = (1..=6).flat_map(|a| (1..=a).map(move |b| [a, b])).collect();
+        rng.shuffle(&mut rolls);
         let mut found = vec![];
-        for a in 1..=6u8 {
-            for b in 1..=a {
-                let rolled = dice([a, b]);
-                let legal = theirs.all_positions_after_moving(&rolled);
-                if legal.iter().any(|p| p.pip(X_BAR) > 0) {
-                    continue;
-                }
-                let next = self.analyst.shallow(&theirs, &rolled)[0]
-                    .position
-                    .sides_switched();
-                if suitable(&next, 2..=12) {
-                    found.push(([a, b], next));
-                }
+        for rolled in rolls {
+            let legal = theirs.all_positions_after_moving(&dice(rolled));
+            let stuck = legal[0].sides_switched() == theirs;
+            if legal.iter().any(|p| p.pip(X_BAR) > 0) || (stuck && !may_be_stuck) {
+                continue;
+            }
+            let next = self.analyst.shallow(&theirs, &dice(rolled))[0]
+                .position
+                .sides_switched();
+            if suitable(&next, 2..=12) {
+                let dice = rolled;
+                found.push((Reply { dice, stuck }, next));
+            }
+            if found.len() == REPLIES {
+                break;
             }
         }
         if found.is_empty() {
             self.tally.add("3 no reply keeps the danger");
         }
-        rng.shuffle(&mut found);
         found
     }
 
     /// Plays every move of every decision out, and keeps the round only if all of them hold up.
-    fn confirm(
-        &mut self,
-        round: &[(Position, Candidate, Option<Roll>)],
-        rng: &mut fastrand::Rng,
-    ) -> Option<Vec<Decision>> {
+    fn confirm(&mut self, round: &[Step], rng: &mut fastrand::Rng) -> Option<Vec<Decision>> {
         let mut decisions = vec![];
         let mut asked = vec![];
-        for (position, quick, reply) in round {
+        for step in round {
+            let (position, quick) = (&step.position, &step.choice);
             let key = (encode(position), quick.dice);
             if !self.confirmed.contains_key(&key) {
                 match self.play_out(position, quick, rng.u64(..)) {
@@ -427,11 +753,11 @@ impl Search<'_> {
                 }
             }
             let (mut decision, question) = self.confirmed[&key].clone();
-            decision.reply = *reply;
+            decision.reply = step.reply.map(|r| r.dice);
             decisions.push(decision);
             asked.push(question);
         }
-        if !can_still_vary(&asked) {
+        if !can_still_vary(&asked, &self.history.limits()) {
             self.tally.add("5 round one-sided when played out");
             return None;
         }
@@ -463,7 +789,7 @@ impl Search<'_> {
 }
 
 /// A round needs some of each, so that no simple rule gets through it.
-fn can_still_vary(asked: &[Question]) -> bool {
+fn can_still_vary(asked: &[Question], most: &Limits) -> bool {
     let count = |test: fn(&Question) -> bool| asked.iter().filter(|q| test(q)).count();
     let left = BEAR_OFF.decisions - asked.len();
     let (safe, bold, ahead) = (
@@ -475,41 +801,64 @@ fn can_still_vary(asked: &[Question]) -> bool {
     safe <= 2
         && ahead <= 3
         && short <= left
+        && count(|q| q.nudge) <= most.nudges
         && count(|q| q.hit) <= MOST_HITS
         && count(|q| q.trade_off) + left >= TRADE_OFFS
+        && count(|q| q.hard) <= most.hard
         && count(|q| q.hard) + left >= HARD
 }
 
-pub fn build(analyst: &Analyst, number: u32, tally: &mut Tally) -> Result<Challenge, String> {
+/// Games are played in batches, and the suitable positions they give are searched side by side. The
+/// round always comes from the earliest game that has one, so the number of threads changes nothing.
+const GAMES_AT_ONCE: u64 = 512;
+
+pub fn build(
+    analyst: &Analyst,
+    number: u32,
+    earlier: &[Challenge],
+    tally: &mut Tally,
+) -> Result<Challenge, String> {
+    let history = &History::new(earlier)?;
     let kind = BEAR_OFF.kind.bytes().fold(0u64, |h, b| mix(h, b.into()));
     let seed = mix(mix(kind, number.into()), PICKER.into());
     let started = Instant::now();
-    for attempt in 0.. {
+    let shared = Mutex::new(tally);
+    for batch in 0.. {
         if started.elapsed() > TIME_LIMIT {
             break;
         }
-        let mut rng = fastrand::Rng::with_seed(mix(seed, attempt));
-        let mut found = vec![];
-        play(analyst, &mut rng, |p| {
-            let win = f64::from(analyst.win(p));
-            if theirs_off(p) > 0 && left(p) >= FEWEST_TO_START && IN_DOUBT.contains(&win) {
-                found.push(*p);
-            }
-        });
-        tally.add("0 games played");
-        if found.is_empty() {
-            tally.add("0 games without a suitable position");
-            continue;
-        }
-        let start = found[rng.usize(0..found.len())];
-        let mut search = Search {
-            analyst,
-            tally,
-            dropped: HashSet::new(),
-            confirmed: HashMap::new(),
-            budget: BUDGET,
-        };
-        if let Some(decisions) = search.extend(start, &mut vec![], &mut rng) {
+        let games = batch * GAMES_AT_ONCE..(batch + 1) * GAMES_AT_ONCE;
+        let starts: Vec<(Position, fastrand::Rng)> = games
+            .into_par_iter()
+            .filter_map(|game| {
+                let mut rng = fastrand::Rng::with_seed(mix(seed, game));
+                start(analyst, &mut rng).map(|position| (position, rng))
+            })
+            .collect();
+        shared
+            .lock()
+            .unwrap()
+            .count("0 games played", GAMES_AT_ONCE);
+        let round = starts
+            .into_par_iter()
+            .with_max_len(1)
+            .find_map_first(|(position, mut rng)| {
+                let mut search = Search {
+                    analyst,
+                    history,
+                    tally: Tally::default(),
+                    dropped: HashSet::new(),
+                    confirmed: HashMap::new(),
+                    budget: BUDGET,
+                };
+                let round = search.extend(position, &mut vec![], &mut rng);
+                if round.is_none() {
+                    search.tally.add("6 games given up on");
+                }
+                shared.lock().unwrap().merge(search.tally);
+                round
+            });
+        if let Some(decisions) = round {
             return Ok(Challenge {
                 schema: SCHEMA,
                 kind: BEAR_OFF.kind.into(),
@@ -520,12 +869,20 @@ pub fn build(analyst: &Analyst, number: u32, tally: &mut Tally) -> Result<Challe
                 decisions,
             });
         }
-        tally.add("6 games given up on");
-        if attempt % 50 == 49 {
-            eprintln!("{number}, {:?}: {tally}", started.elapsed());
-        }
     }
     Err(format!("bear off {number} hit its time limit"))
+}
+
+/// Plays a game, and picks one position from it to start a round from.
+fn start(analyst: &Analyst, rng: &mut fastrand::Rng) -> Option<Position> {
+    let mut found = vec![];
+    play(analyst, rng, |p| {
+        let win = f64::from(analyst.win(p));
+        if theirs_off(p) > 0 && left(p) >= FEWEST_TO_START && IN_DOUBT.contains(&win) {
+            found.push(*p);
+        }
+    });
+    (!found.is_empty()).then(|| found[rng.usize(0..found.len())])
 }
 
 /// The parts of a file that only Bear off has. The rest is checked like any other challenge.
@@ -655,6 +1012,41 @@ mod tests {
         }
         Position::try_from(pips).unwrap()
     }
+    #[test]
+    fn notices_questions_that_feel_the_same() {
+        let ask = |home, dice| Asked { home, dice };
+        let start = ask([0, 2, 0, 2, 2, 3], [4, 1]);
+        for (home, dice, alike) in [
+            ([0, 2, 0, 2, 2, 3], [4, 1], true),
+            ([0, 2, 0, 2, 3, 2], [4, 1], true),
+            ([0, 2, 0, 2, 2, 1], [4, 1], true),
+            ([0, 3, 0, 2, 1, 2], [4, 1], false),
+            ([0, 2, 0, 2, 2, 3], [4, 2], false),
+        ] {
+            assert_eq!(start.is_like(&ask(home, dice)), alike, "{home:?} {dice:?}");
+        }
+        let position = board(&[(6, 3), (5, 2), (4, 2), (2, 2)], &BAR);
+        assert_eq!(Asked::new(&position, [1, 4]), start);
+    }
+
+    #[test]
+    fn no_question_comes_up_twice() {
+        let round = |number| -> Challenge {
+            let path = format!("../public/challenges/bear-off/{number}.json");
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let mut rounds = vec![round(1), round(2)];
+        assert_eq!(check_repeats(&rounds), Ok(()));
+        let history = History::new(&rounds).unwrap();
+        let old = asked(&rounds[1]).unwrap()[3];
+        assert_eq!(history.is_new(&old, false), Err("3 asked before"));
+        rounds[0].decisions[2] = round(2).decisions[3].clone();
+        assert_eq!(
+            check_repeats(&rounds),
+            Err("2 repeats a question from 1".into())
+        );
+    }
+
     const BAR: [(usize, i8); 4] = [(0, 1), (19, 5), (20, 5), (21, 4)];
 
     /// Rolls every way round and plays single checkers, without the engine's own list of turns.
