@@ -1,4 +1,5 @@
 mod analysis;
+mod bear;
 mod build;
 mod format;
 mod puzzle;
@@ -20,6 +21,7 @@ struct Cli {
 enum Which {
     OnARoll,
     Blot,
+    BearOff,
 }
 
 impl Which {
@@ -27,6 +29,7 @@ impl Which {
         match self {
             Which::OnARoll => &ON_A_ROLL,
             Which::Blot => &BLOT,
+            Which::BearOff => &BEAR_OFF,
         }
     }
 
@@ -70,6 +73,21 @@ enum Command {
         require_ahead: Option<i64>,
         #[arg(long)]
         today: Option<String>,
+    },
+    /// Measure how often self-play supplies Bear off positions, and print unfiltered decisions as JSON lines
+    BearStudy {
+        #[arg(long, default_value_t = 1000)]
+        games: u64,
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// Analyse at most this many decisions
+        #[arg(long, default_value_t = 0)]
+        decisions: usize,
+        /// Play every move out, instead of only looking one roll ahead
+        #[arg(long)]
+        deep: bool,
+        #[arg(long, default_value = "engine/neural-nets")]
+        nets: String,
     },
     /// Print random positions, rolls and legal results, to check the app's rules against
     Fixtures {
@@ -129,6 +147,19 @@ fn run(command: Command) -> Result<(), String> {
             }
             Ok(())
         }
+        Command::BearStudy {
+            games,
+            seed,
+            decisions,
+            deep,
+            nets,
+        } => bear::study(
+            &analysis::Analyst::load(&nets)?,
+            games,
+            seed,
+            decisions,
+            deep,
+        ),
         Command::Fixtures { count, seed, nets } => fixtures(count, seed, nets.as_deref()),
     }
 }
@@ -148,6 +179,7 @@ fn generate(
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let analyst = analysis::Analyst::load(nets)?;
     let started = Instant::now();
+    let mut tally = bear::Tally::default();
     for number in missing() {
         if started.elapsed() > limit {
             println!("stopping early at the time limit");
@@ -157,6 +189,7 @@ fn generate(
         let challenge = match which {
             Which::OnARoll => build::build(&analyst, number)?,
             Which::Blot => puzzle::build(&analyst, number)?,
+            Which::BearOff => bear::build(&analyst, number, &mut tally)?,
         };
         validate::challenge(&challenge, which.game(), number)?;
         let json = serde_json::to_string(&challenge).map_err(|e| e.to_string())? + "\n";
@@ -172,6 +205,9 @@ fn generate(
                 .map(|d| d.results.len())
                 .sum::<usize>()
         );
+        if let Which::BearOff = which {
+            println!("so far: {tally}");
+        }
     }
     write_index(dir, which.game())
 }

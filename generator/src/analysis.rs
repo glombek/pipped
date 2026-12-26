@@ -3,7 +3,7 @@ use engine::composite::CompositeEvaluator;
 use engine::dice::{ALL_441, Dice};
 use engine::evaluator::Evaluator;
 use engine::multiply::MultiPlyEvaluator;
-use engine::position::{GameResult, GameState, Position};
+use engine::position::{GamePhase, GameResult, GameState, OngoingPhase, Position};
 use engine::probabilities::Probabilities;
 use rayon::prelude::*;
 
@@ -17,6 +17,24 @@ const MAX_ROLLED: usize = 16;
 const ROUNDS: usize = 4;
 /// Random half moves after the two enumerated ones, before the network scores what is left.
 const PLIES: usize = 8;
+
+/// How a rollout plays on after its first two rolls. Games that end sooner are scored exactly.
+pub struct Depth {
+    /// Games per first two rolls, for each of the 1,296 ways to roll them.
+    pub rounds: usize,
+    /// Even, so the network always scores the same side.
+    pub plies: usize,
+    /// Once nobody can be hit, let the network's race score decide.
+    pub stop_at_race: bool,
+}
+
+impl Depth {
+    const STANDARD: Depth = Depth {
+        rounds: ROUNDS,
+        plies: PLIES,
+        stop_at_race: false,
+    };
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Score {
@@ -121,6 +139,11 @@ impl Analyst {
 
     /// Every move of a decision uses the same seed, so they face the same dice.
     pub fn rollout(&self, after_move: &Position, seed: u64) -> Score {
+        self.rollout_for(after_move, seed, &Depth::STANDARD)
+    }
+
+    pub fn rollout_for(&self, after_move: &Position, seed: u64, depth: &Depth) -> Score {
+        debug_assert!(depth.plies.is_multiple_of(2));
         let theirs = after_move.sides_switched();
         if let GameState::GameOver(result) = theirs.game_state() {
             return flip(score(&Probabilities::from(result)));
@@ -130,7 +153,7 @@ impl Analyst {
             .par_iter()
             .enumerate()
             .map(|(i, (first, weight))| {
-                let games = weight * ROUNDS;
+                let games = weight * depth.rounds;
                 let mut rng = fastrand::Rng::with_seed(mix(seed, i as u64));
                 let mut position = theirs;
                 for (ply, dice) in first.iter().enumerate() {
@@ -142,7 +165,7 @@ impl Analyst {
                 }
                 let mut sum = (0.0, 0.0);
                 for _ in 0..games {
-                    let s = self.play_on(position, &mut rng);
+                    let s = self.play_on(position, &mut rng, depth);
                     sum.0 += s.equity;
                     sum.1 += s.win;
                 }
@@ -150,7 +173,7 @@ impl Analyst {
             })
             .collect();
         // Summed in order, so threads finishing differently can't change the answer.
-        let total = (1296 * ROUNDS) as f64;
+        let total = (1296 * depth.rounds) as f64;
         let (equity, win) = sums.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
         flip(Score {
             equity: equity / total,
@@ -159,12 +182,16 @@ impl Analyst {
     }
 
     /// Score for the side on turn at `position`, which is an even number of half moves from the root.
-    fn play_on(&self, mut position: Position, rng: &mut fastrand::Rng) -> Score {
-        for ply in 0..PLIES {
+    fn play_on(&self, mut position: Position, rng: &mut fastrand::Rng, depth: &Depth) -> Score {
+        for ply in 0..depth.plies {
             let dice = Dice::new(rng.usize(1..=6), rng.usize(1..=6));
             position = self.net.evaluator.best_position_by_equity(&position, &dice);
             if let GameState::GameOver(result) = position.game_state() {
                 return finish(&result, ply + 1);
+            }
+            if depth.stop_at_race && is_race(&position) {
+                let s = score(&self.net.evaluator.eval(&position));
+                return if ply % 2 == 0 { flip(s) } else { s };
             }
         }
         score(&self.net.evaluator.eval(&position))
@@ -172,6 +199,10 @@ impl Analyst {
 }
 
 const _: () = assert!(PLIES.is_multiple_of(2));
+
+pub fn is_race(position: &Position) -> bool {
+    position.game_phase() == GamePhase::Ongoing(OngoingPhase::Race)
+}
 
 /// `result` is seen by the side on turn after `plies` half moves; turn it to the side on turn at the start.
 fn finish(result: &GameResult, plies: usize) -> Score {

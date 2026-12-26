@@ -17,6 +17,10 @@ pub const BLOT: Game = Game {
     kind: "blot",
     decisions: 1,
 };
+pub const BEAR_OFF: Game = Game {
+    kind: "bear-off",
+    decisions: 5,
+};
 
 /// Bump whenever the same number would produce a different challenge.
 pub const GENERATOR: u32 = 1;
@@ -43,11 +47,59 @@ pub struct Decision {
     /// Position before the roll is played, from the player's point of view.
     pub position: String,
     pub dice: [u8; 2],
-    /// Every legal finished position, best first: position, equity in thousandths, win chance in thousandths.
-    pub results: Vec<(String, i32, i32)>,
+    /// Every legal finished position, best first.
+    pub results: Vec<Outcome>,
     /// The computer's roll. Its finished position is the next decision's `position`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub reply: Option<[u8; 2]>,
+}
+
+/// Stored as a list: position, equity in thousandths, win chance in thousandths. Bear off adds
+/// how many checkers the turn takes off, and how many of the opponent's 36 rolls can then hit.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(from = "Row", into = "Row")]
+pub struct Outcome {
+    pub position: String,
+    pub equity: i32,
+    pub win: i32,
+    pub bear: Option<Bear>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bear {
+    pub off: u8,
+    pub shots: u8,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Row {
+    Plain(String, i32, i32),
+    Bear(String, i32, i32, u8, u8),
+}
+
+impl From<Row> for Outcome {
+    fn from(row: Row) -> Self {
+        let (position, equity, win, bear) = match row {
+            Row::Plain(position, equity, win) => (position, equity, win, None),
+            Row::Bear(p, equity, win, off, shots) => (p, equity, win, Some(Bear { off, shots })),
+        };
+        Self {
+            position,
+            equity,
+            win,
+            bear,
+        }
+    }
+}
+
+impl From<Outcome> for Row {
+    fn from(o: Outcome) -> Self {
+        match o.bear {
+            None => Row::Plain(o.position, o.equity, o.win),
+            Some(b) => Row::Bear(o.position, o.equity, o.win, b.off, b.shots),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]

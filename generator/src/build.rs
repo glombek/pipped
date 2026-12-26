@@ -1,8 +1,8 @@
 //! Builds one challenge: eight connected decisions that follow the best move.
-use crate::analysis::{Analyst, Move, Score, mix};
+use crate::analysis::{Analyst, Move, Score, is_race, mix};
 use crate::format::*;
 use engine::dice::Dice;
-use engine::position::{GamePhase, GameState, OngoingPhase, Position, STARTING};
+use engine::position::{GameState, Position, STARTING};
 use std::time::{Duration, Instant};
 
 /// Same threshold as the app's "best, or as good as".
@@ -16,7 +16,7 @@ const MAX_DISAGREEMENT: f64 = 0.05;
 const ROLL_TRIES: usize = 14;
 const TIME_LIMIT: Duration = Duration::from_secs(15 * 60);
 
-type Roll = [u8; 2];
+pub type Roll = [u8; 2];
 
 pub fn roll(rng: &mut fastrand::Rng) -> Roll {
     [rng.u8(1..=6), rng.u8(1..=6)]
@@ -71,10 +71,6 @@ pub fn sample_start(analyst: &Analyst, rng: &mut fastrand::Rng) -> Option<Positi
     }
     let win = f64::from(analyst.win(&position));
     ((0.35..=0.7).contains(&win) && !is_race(&position)).then_some(position)
-}
-
-fn is_race(position: &Position) -> bool {
-    position.game_phase() == GamePhase::Ongoing(OngoingPhase::Race)
 }
 
 /// Rolls are drawn again when they would give a forced or trivial turn, so the dice
@@ -144,7 +140,12 @@ pub fn decision(position: &Position, dice: Roll, moves: &[Move]) -> Decision {
     let milli = |x: f64| (x * 1000.0).round() as i32;
     let result = |m: &Move| {
         let Score { equity, win } = m.score;
-        (encode(&m.position), milli(equity), milli(win))
+        Outcome {
+            position: encode(&m.position),
+            equity: milli(equity),
+            win: milli(win),
+            bear: None,
+        }
     };
     Decision {
         position: encode(position),

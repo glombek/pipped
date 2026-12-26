@@ -17,7 +17,13 @@ pub fn challenge(c: &Challenge, game: &Game, number: u32) -> Result<(), String> 
         "wrong number of decisions",
     )?;
     for (i, d) in c.decisions.iter().enumerate() {
-        decision(d, c.decisions.get(i + 1)).map_err(|e| format!("decision {}: {e}", i + 1))?;
+        let place = |e| format!("decision {}: {e}", i + 1);
+        decision(d, c.decisions.get(i + 1)).map_err(place)?;
+        if *game == BEAR_OFF {
+            crate::bear::check(d, i == 0).map_err(place)?;
+        } else if d.results.iter().any(|r| r.bear.is_some()) {
+            return Err(place("only Bear off counts checkers off and shots".into()));
+        }
     }
     Ok(())
 }
@@ -35,7 +41,7 @@ fn legal(position: &Position, roll: [u8; 2]) -> Result<BTreeSet<String>, String>
 
 fn decision(d: &Decision, next: Option<&Decision>) -> Result<(), String> {
     let expected = legal(&decode(&d.position)?, d.dice)?;
-    let listed: BTreeSet<String> = d.results.iter().map(|r| r.0.clone()).collect();
+    let listed: BTreeSet<String> = d.results.iter().map(|r| r.position.clone()).collect();
     if listed.len() != d.results.len() {
         return Err("a result is listed twice".into());
     }
@@ -49,19 +55,19 @@ fn decision(d: &Decision, next: Option<&Decision>) -> Result<(), String> {
     if expected.len() < 2 {
         return Err("forced turn".into());
     }
-    if !d.results.is_sorted_by(|a, b| a.1 >= b.1) {
+    if !d.results.is_sorted_by(|a, b| a.equity >= b.equity) {
         return Err("results aren't best first".into());
     }
     if d.results
         .iter()
-        .any(|r| r.1.abs() > 3000 || !(0..=1000).contains(&r.2))
+        .any(|r| r.equity.abs() > 3000 || !(0..=1000).contains(&r.win))
     {
         return Err("impossible score".into());
     }
     match (d.reply, next) {
         (None, None) => Ok(()),
         (Some(reply), Some(next)) => {
-            let theirs = decode(&d.results[0].0)?.sides_switched();
+            let theirs = decode(&d.results[0].position)?.sides_switched();
             let wanted = encode(&decode(&next.position)?.sides_switched());
             legal(&theirs, reply)?
                 .contains(&wanted)
@@ -123,12 +129,31 @@ mod tests {
         assert!(broken(|c| c.date = "2026-12-25".into()).contains("date"));
         assert!(broken(|c| drop(c.decisions.pop())).contains("decisions"));
         assert!(broken(|c| drop(c.decisions[2].results.pop())).contains("legal results"));
-        assert!(broken(|c| c.decisions[0].results[1].1 = 2999).contains("best first"));
+        assert!(broken(|c| c.decisions[0].results[1].equity = 2999).contains("best first"));
         assert!(broken(|c| c.decisions[3].dice = [7, 1]).contains("dice"));
         assert!(broken(|c| c.decisions[4].reply = None).contains("reply"));
         assert!(
             broken(|c| c.decisions[1].position = c.decisions[5].position.clone())
                 .contains("decision")
         );
+    }
+
+    #[test]
+    fn checks_what_bear_off_adds() {
+        let sample =
+            || -> Challenge { read(Path::new("../public/challenges/bear-off/1.json")).unwrap() };
+        assert_eq!(challenge(&sample(), &BEAR_OFF, 1), Ok(()));
+        let broken = |change: fn(&mut Outcome)| {
+            let mut c = sample();
+            change(&mut c.decisions[0].results[0]);
+            challenge(&c, &BEAR_OFF, 1).unwrap_err()
+        };
+        assert!(broken(|r| r.bear = None).contains("expected"));
+        assert!(broken(|r| r.bear.as_mut().unwrap().shots += 1).contains("expected"));
+        assert!(broken(|r| r.bear.as_mut().unwrap().off += 1).contains("expected"));
+        // The other games' results stay as they were.
+        let mut c = self::sample();
+        c.decisions[0].results[0].bear = Some(Bear { off: 0, shots: 0 });
+        assert!(challenge(&c, &ON_A_ROLL, 1).is_err());
     }
 }
