@@ -37,6 +37,7 @@ const MOST_STUCK: usize = 1;
 const MOST_SAME_ROLL: usize = 2;
 /// The same checkers and roll never come up twice. For this many rounds, nor does anything much like them.
 const REMEMBERED: usize = 30;
+const REMEMBERED_AT_LEAST: usize = 7;
 /// Rounds to wait before teaching "a shot is coming anyway, so take a checker off" again.
 const NUDGE_REST: usize = 2;
 /// Rounds to wait before opening with the same roll again.
@@ -440,7 +441,11 @@ struct Limits {
 }
 
 /// The rounds before this one, oldest first.
-pub struct History(Vec<Past>);
+pub struct History {
+    rounds: Vec<Past>,
+    /// Rounds in which nothing much like a new question may appear.
+    remembered: usize,
+}
 
 struct Past {
     asked: Vec<Asked>,
@@ -472,19 +477,22 @@ impl History {
                 }),
             });
         }
-        Ok(Self(rounds))
+        Ok(Self {
+            rounds,
+            remembered: REMEMBERED,
+        })
     }
 
     fn last(&self, n: usize) -> &[Past] {
-        &self.0[self.0.len().saturating_sub(n)..]
+        &self.rounds[self.rounds.len().saturating_sub(n)..]
     }
 
     /// Whether this question would feel new, `first` in a round or later.
     fn is_new(&self, question: &Asked, first: bool) -> Result<(), &'static str> {
-        if self.0.iter().any(|r| r.asked.contains(question)) {
+        if self.rounds.iter().any(|r| r.asked.contains(question)) {
             return Err("3 asked before");
         }
-        let recent = self.last(REMEMBERED);
+        let recent = self.last(self.remembered);
         if recent
             .iter()
             .any(|r| r.asked.iter().any(|a| a.is_like(question)))
@@ -502,7 +510,7 @@ impl History {
     }
 
     fn limits(&self) -> Limits {
-        let first_rounds = self.0.len() < TRIAL.len() + GENTLE;
+        let first_rounds = self.rounds.len() < TRIAL.len() + GENTLE;
         Limits {
             nudges: usize::from(!self.last(NUDGE_REST).iter().any(|r| r.nudge)),
             hard: if first_rounds { 1 } else { BEAR_OFF.decisions },
@@ -811,6 +819,8 @@ fn can_still_vary(asked: &[Question], most: &Limits) -> bool {
 /// Games are played in batches, and the suitable positions they give are searched side by side. The
 /// round always comes from the earliest game that has one, so the number of threads changes nothing.
 const GAMES_AT_ONCE: u64 = 512;
+/// Batches to try before settling for a round a little more like the ones before it.
+const PATIENCE: u64 = 120;
 
 pub fn build(
     analyst: &Analyst,
@@ -818,7 +828,7 @@ pub fn build(
     earlier: &[Challenge],
     tally: &mut Tally,
 ) -> Result<Challenge, String> {
-    let history = &History::new(earlier)?;
+    let mut history = History::new(earlier)?;
     let kind = BEAR_OFF.kind.bytes().fold(0u64, |h, b| mix(h, b.into()));
     let seed = mix(mix(kind, number.into()), PICKER.into());
     let started = Instant::now();
@@ -827,6 +837,10 @@ pub fn build(
         if started.elapsed() > TIME_LIMIT {
             break;
         }
+        if batch == PATIENCE {
+            history.remembered = REMEMBERED_AT_LEAST;
+        }
+        let history = &history;
         let games = batch * GAMES_AT_ONCE..(batch + 1) * GAMES_AT_ONCE;
         let starts: Vec<(Position, fastrand::Rng)> = games
             .into_par_iter()
