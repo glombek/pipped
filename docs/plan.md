@@ -135,7 +135,7 @@ Five decisions a day at `/bear-off`, played like On a roll and sharing its launc
 
 ### Home page
 
-The mini games (On a roll, Blot and Bear off) are three small tiles in a row under one heading, and the full games (Preloaded dice and Free play) are larger cards under another. All five fit on a phone's screen without scrolling, which the owner asked for. A browser test checks the sizes.
+The mini games (On a roll, Blot and Bear off) are three small tiles in a row under one heading, and the full games (Preloaded dice and Free play) are larger cards under another. All five fit on a phone's screen without scrolling, which the owner asked for. A browser test checks the sizes. Every game but Free play has a small "Daily" tab in its corner.
 
 ### Scoring **[default, tune in playtesting]**
 

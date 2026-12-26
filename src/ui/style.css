@@ -168,7 +168,7 @@ textarea { margin-top: 6px; }
 
 h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .games { display: grid; gap: 12px; margin-top: 8px; }
-.games a { display: flex; align-items: center; gap: 12px; min-height: 100px; padding: 0 14px 0 0; border-radius: 18px; overflow: hidden; background: var(--felt); color: var(--cream); text-decoration: none; }
+.games a { position: relative; display: flex; align-items: center; gap: 12px; min-height: 100px; padding: 0 14px 0 0; border-radius: 18px; overflow: hidden; background: var(--felt); color: var(--cream); text-decoration: none; }
 .games svg { flex: none; align-self: stretch; width: 92px; height: auto; background: var(--deep); }
 .games .about { flex: 1; padding-block: 12px; }
 .games .about > * { display: block; }
@@ -179,11 +179,15 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .heading p { font-size: 14px; }
 
+/* A tab in the corner of each game that changes every day. */
+.games .daily { position: absolute; top: 0; right: 0; padding: 3px 10px 4px 9px; border-bottom-left-radius: 10px; background: var(--gold); color: var(--ground); font-size: 14px; line-height: 1; font-weight: 700; }
+
 /* The mini games, three to a row. With very large text there are fewer, so nothing is cut off. */
 .minis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2em), 1fr)); gap: 8px; }
 .minis li { display: grid; }
 .games.minis a { flex-direction: column; gap: 0; min-width: 0; min-height: 0; padding: 0 0 8px; text-align: center; }
-.games.minis svg { width: 100%; height: 72px; }
+/* The art sits a little to the left, clear of the Daily tab. */
+.games.minis svg { box-sizing: border-box; width: 100%; height: 72px; padding-right: 26px; }
 .minis .about { padding: 6px 4px; }
 .games.minis .about strong { font-size: 1.12em; letter-spacing: -.4px; }
 .games.minis .status { max-width: calc(100% - 12px); padding: 5px 9px; border-radius: 10px; font-size: .88em; }

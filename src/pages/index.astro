@@ -11,7 +11,7 @@ const sections = [
     games: [
       { ...ON_A_ROLL, about: 'Eight decisions, one best move each.', art: checker(-1, 28, 50, 68) + checker(1, 28, 50, 32) },
       { ...BLOT, about: 'One position. Three tries to find the best move.', art: checker(1, 32, 50, 50) },
-      { ...BEAR_OFF, about: 'Clear your checkers. Don’t get hit.', art: checker(1, 23, 72, 74) + checker(1, 23, 72, 32) + checker(-1, 23, 26, 74) + warning(23, 26, 74) },
+      { ...BEAR_OFF, about: 'Clear your checkers. Don’t get hit.', art: checker(1, 23, 28, 74) + checker(1, 23, 28, 32) + checker(-1, 23, 74, 74) + warning(23, 74, 74) },
     ],
   },
   {
@@ -39,6 +39,7 @@ const sections = [
               <a href={base + type} data-game={type}>
                 <svg viewBox="0 0 100 100" aria-hidden="true" set:html={art} />
                 <span class="about"><strong>{name}</strong><span>{about}</span></span>
+                {type !== FREE_PLAY.type && <span class="daily">Daily</span>}
                 <span class="status">Play</span>
               </a>
             </li>
