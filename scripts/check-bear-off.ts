@@ -6,7 +6,7 @@ import { BEAR_OFF as game } from '../src/challenges/games.ts';
 import { dayOf } from '../src/core/dates.ts';
 import { decode } from '../src/core/position.ts';
 
-const folder = process.argv[2] ?? `public/challenges/${game.folder}`;
+const folder = process.argv[2] ?? `public/challenges/${game.type}`;
 const { launch, last, type } = JSON.parse(readFileSync(`${folder}/index.json`, 'utf8'));
 if (type !== game.type) throw new Error('index.json is for another game');
 let moves = 0;

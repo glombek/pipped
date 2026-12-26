@@ -95,10 +95,16 @@ pub fn folder(dir: &Path, game: &Game) -> Result<u32, String> {
         .collect::<Result<_, _>>()
         .map_err(|e| e.to_string())?;
     names.remove("index.json");
+    let mut rounds = vec![];
     for number in 1..=index.last {
         let name = format!("{number}.json");
-        challenge(&read(&dir.join(&name))?, game, number).map_err(|e| format!("{name}: {e}"))?;
+        let round = read(&dir.join(&name))?;
+        challenge(&round, game, number).map_err(|e| format!("{name}: {e}"))?;
         names.remove(&name);
+        rounds.push(round);
+    }
+    if *game == BEAR_OFF {
+        crate::bear::check_repeats(&rounds)?;
     }
     if let Some(extra) = names.first() {
         return Err(format!("{extra} isn't covered by index.json"));
@@ -140,9 +146,8 @@ mod tests {
 
     #[test]
     fn checks_what_bear_off_adds() {
-        let sample = || -> Challenge {
-            read(Path::new("../public/challenges/bear-off-trial/1.json")).unwrap()
-        };
+        let sample =
+            || -> Challenge { read(Path::new("../public/challenges/bear-off/1.json")).unwrap() };
         assert_eq!(challenge(&sample(), &BEAR_OFF, 1), Ok(()));
         let broken = |change: fn(&mut Outcome)| {
             let mut c = sample();

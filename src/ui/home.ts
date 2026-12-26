@@ -1,5 +1,5 @@
 import { headline, isOver } from '../challenges/blot.ts';
-import { BLOT, FREE_PLAY, LAUNCH, PRELOADED_DICE, ON_A_ROLL, type Game } from '../challenges/games.ts';
+import { BEAR_OFF, BLOT, FREE_PLAY, LAUNCH, PRELOADED_DICE, ON_A_ROLL, type Game } from '../challenges/games.ts';
 import { Loader } from '../challenges/load.ts';
 import { Keep, Store, isFinished, type Saved } from '../challenges/store.ts';
 import { localDay, numberOn } from '../core/dates.ts';
@@ -22,6 +22,7 @@ export class Home extends Shell {
   async start(): Promise<void> {
     void this.#today(ON_A_ROLL, (saved) => isFinished(saved) && `${totalScore(saved.losses)}/100`);
     void this.#today(BLOT, ({ losses }) => isOver(losses) && headline(losses));
+    void this.#today(BEAR_OFF, (saved) => isFinished(saved, BEAR_OFF) && `${BEAR_OFF.scoring.totalScore(saved.losses)}/100`);
     const keep = new Keep(deviceStorage());
     const match = readMatch(keep.read(matchKey(numberOn(localDay(), LAUNCH))));
     const end = match && outcome(position(match));

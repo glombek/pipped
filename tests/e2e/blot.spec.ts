@@ -86,10 +86,10 @@ test('a friend’s link hides their result until you’ve played', async ({ page
 });
 
 test('works offline after one visit', async ({ page, context }) => {
-  // Opening the list of games is enough to save both.
+  // Opening the list of games is enough to save them all.
   await page.goto('');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pipped-challenges-v1')).keys()).filter((r) => r.url.endsWith('/2.json')).length)).toBe(2);
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pipped-challenges-v1')).keys()).filter((r) => r.url.endsWith('/2.json')).length)).toBe(3);
   await context.setOffline(true);
   await page.goto('');
   await page.getByRole('link', { name: /Blot/ }).click();

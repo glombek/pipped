@@ -27,9 +27,9 @@ export interface Lines {
   readonly zeroFrom: number;
 }
 
-/** Bear off's own, because a loose checker there can cost far more. Version 0 marks its trial, so
- * a link to a trial result can never be taken for one from the real game. */
-export const BEAR_OFF_LINES: Lines = { version: 0, bestUpTo: 20, smallUpTo: 100, blunderUpTo: 250, zeroFrom: 300 };
+/** Bear off's own, because a loose checker there can cost far more. Version 0 was its trial, which
+ * had other rounds, so links to those results are ignored. */
+export const BEAR_OFF_LINES: Lines = { version: 1, bestUpTo: 20, smallUpTo: 100, blunderUpTo: 250, zeroFrom: 300 };
 
 export interface Scoring {
   readonly lines: Lines;

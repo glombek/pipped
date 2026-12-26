@@ -108,30 +108,39 @@ describe('its own scoring', () => {
 
 describe('sharing', () => {
   const losses = [0, 100, 0, 200, 0];
-  test('says it’s a trial', () => {
+  test('as the other games do', () => {
     expect(shareText(3, { losses, name: 'Joe' }, 'https://pipped.joe.gl/bear-off', BEAR_OFF).split('\n')).toEqual([
-      'Pipped: Bear off (trial) #3', '81/100', '⚪⭕⚪🔴⚪', 'https://pipped.joe.gl/bear-off?c=3#1.0.002s005k00.Joe',
+      'Pipped: Bear off #3', '81/100', '⚪⭕⚪🔴⚪', 'https://pipped.joe.gl/bear-off?c=3#1.1.002s005k00.Joe',
     ]);
     expect(shareText(3, { losses: [0, 0, 0, 0, 0], name: '' }, 'x', BEAR_OFF).split('\n')[1]).toBe('100/100');
   });
-  test('links round trip, and only as this game’s trial', () => {
+  test('links round trip, and trial ones are ignored', () => {
     const link = encodeResult({ losses, name: 'Zoë' }, BEAR_OFF.scoring);
     expect(decodeResult(`#${link}`, BEAR_OFF)).toEqual({ losses, name: 'Zoë' });
-    // A launched game would use a version of its own, as the others do.
-    expect(decodeResult(link.replace('1.0.', '1.1.'), BEAR_OFF)).toBeUndefined();
+    expect(decodeResult(link.replace('1.1.', '1.0.'), BEAR_OFF)).toBeUndefined();
     expect(decodeResult(link)).toBeUndefined();
   });
-  test.each(['', '#', '#1.0.0000.', '#1.0.000000000000.', '#1.0.00000000-1.', '#1.0.0000000000.%E0%A4', '#1.0.0000000000.' + 'a'.repeat(500)])('ignores a broken result: %.30s', (fragment) =>
+  test.each(['', '#', '#1.1.0000.', '#1.1.000000000000.', '#1.1.00000000-1.', '#1.1.0000000000.%E0%A4', '#1.1.0000000000.' + 'a'.repeat(500)])('ignores a broken result: %.30s', (fragment) =>
     expect(decodeResult(fragment, BEAR_OFF)).toBeUndefined());
 });
 
-test('trial results are saved where the real game won’t look', () => {
+test('results are kept apart from other games’, and days in a row are its own', () => {
   const map = new Map<string, string>();
   const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), key: () => null, length: 0 };
   const store = new Store(storage, BEAR_OFF);
   store.save({ ...store.start(1, '2026-12-24'), choices: ['x'], losses: [0], rolls: [[6, 5]] });
-  expect([...map.keys()]).toEqual(['pipped:bear-off-trial:1']);
+  expect([...map.keys()]).toEqual(['pipped:bear-off:1']);
   expect(store.load(1)?.losses).toEqual([0]);
+  expect(store.streak(1, '2026-12-24')).toBe(0);
+  const finish = (n: number, on: string) => store.save({ ...store.start(n, on), choices: Array(5).fill('x'), losses: [0, 0, 0, 0, 0], rolls: Array(5).fill([6, 5]) });
+  finish(1, '2026-12-24');
+  finish(2, '2026-12-25');
+  expect(store.streak(2, '2026-12-24')).toBe(2);
+  // Today can still be played. A day played late doesn't count.
+  expect(store.streak(3, '2026-12-24')).toBe(2);
+  finish(3, '2026-12-27');
+  expect(store.streak(4, '2026-12-24')).toBe(0);
+  expect(new Store(storage, ON_A_ROLL).streak(2, '2026-12-24')).toBe(0);
 });
 
 test('threats are red checkers behind one of White’s', () => {
@@ -175,8 +184,8 @@ describe('explaining an answer', () => {
   test('says nothing about a move as good as the best', () => expect(reasons(graded(...B, BAR, 20))).toEqual([]));
 });
 
-describe('trial rounds', () => {
-  const folder = `public/challenges/${BEAR_OFF.folder}`;
+describe('the published rounds', () => {
+  const folder = `public/challenges/${BEAR_OFF.type}`;
   const { last } = JSON.parse(readFileSync(`${folder}/index.json`, 'utf8'));
   const rounds = Array.from({ length: last }, (_, i) => i + 1);
 

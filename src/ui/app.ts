@@ -12,10 +12,12 @@ import { Board } from './board.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover, endpoints, needsTray } from './mover.ts';
-import { Daily } from './daily.ts';
+import { Daily, capital } from './daily.ts';
 import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping, winBar } from './shell.ts';
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+const WORDS: Record<number, string> = { 5: 'five', 8: 'eight' };
 
 const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
 const ENDINGS: Record<string, string> = { one: 'st', two: 'nd', few: 'rd' };
@@ -23,7 +25,7 @@ const ordinal = (n: number) => `${n}${ENDINGS[ordinals.select(n)] ?? 'th'}`;
 
 /** On a roll, and what Bear off shares with it. */
 export class App extends Daily {
-  protected readonly noun: string = 'challenge';
+  protected readonly noun = 'challenge';
 
   protected game: Game;
   protected store: Store;
@@ -56,6 +58,13 @@ export class App extends Daily {
 
   // Start
 
+  protected art(): SVGSVGElement {
+    return draw.startArt();
+  }
+
+  /** What the game is about, on the start screen. */
+  protected readonly slogan: string | undefined = undefined;
+
   protected enter(number: number): void {
     const today = this.today;
     const saved = this.store.load(number);
@@ -63,23 +72,26 @@ export class App extends Daily {
     if (saved && isFinished(saved, this.game)) return friend ? this.versus(saved, friend) : void this.results(saved);
     const label = saved?.losses.length ? 'Carry on with' : 'Play';
     const dated = number === today ? 'Everyone gets the same positions today.' : this.dated(number);
+    const count = WORDS[this.game.decisions]!;
     this.show(
       'start',
-      draw.startArt(),
+      this.art(),
       h('div', { class: 'panel' },
         h('div', {}, brand(), h('h1', {}, this.game.name)),
-        friend
-          ? h('p', { class: 'lead' }, h('strong', {}, friend.name || 'A friend'), ' has challenged you. Play the same eight decisions, then see who did better.')
-          : h('p', { class: 'lead' }, `Eight decisions, one best move each. ${dated}`),
+        h('p', { class: 'lead' },
+          ...(this.slogan ? [h('strong', {}, this.slogan), h('br')] : []),
+          ...(friend
+            ? [h('strong', {}, friend.name || 'A friend'), ` has challenged you. Play the same ${count} decisions, then see who did better.`]
+            : [`${capital(count)} decisions, one best move each. ${dated}`])),
         h('div', { class: 'actions' },
           button(`${label} challenge #${number}`, () => void this.load(number)),
-          button('How it works', () => this.#help(number), 'quiet'),
+          button('How it works', () => this.help(number), 'quiet'),
           button('All challenges', () => this.history(), 'quiet')),
       ),
     );
   }
 
-  #help(number: number): void {
+  protected help(number: number): void {
     this.show(
       'text',
       brand(),
@@ -242,11 +254,16 @@ export class App extends Daily {
         h('span', { class: 'n' }, String(i + 1)), draw.mark(markFor(loss)), h('span', { class: 'when' }, SCORING.marks[markFor(loss)].label), draw.smallDice(saved.rolls[i]!), h('strong', {}, String(pointsFor(loss)))))));
   }
 
+  /** Beside the score. */
+  protected praise(_saved: Saved): HTMLElement | false {
+    const days = this.store.streak(this.today, this.index.launch);
+    return days > 1 && h('p', { class: 'streak' }, `${days} days`, h('br'), 'in a row');
+  }
+
   protected results(saved: Saved, plain = false): void {
     const { isPerfect, totalScore } = this.game.scoring;
     const score = totalScore(saved.losses);
-    const days = this.store.streak(this.today, this.index.launch);
-    const streak = days > 1 && h('p', { class: 'streak' }, `${days} days`, h('br'), 'in a row');
+    const praise = this.praise(saved);
     if (isPerfect(saved.losses) && !plain) {
       this.show(
         'perfect',
@@ -254,7 +271,7 @@ export class App extends Daily {
         h('div', { class: 'panel' },
           h('div', {}, brand(), h('h1', {}, 'You’re on a roll!'), h('p', { class: 'lead' }, `Eight out of eight, no mistakes on #${saved.number}.`)),
           h('div', {},
-            h('div', { class: 'total' }, h('p', { class: 'score' }, h('strong', {}, '100'), h('span', {}, '/100')), streak),
+            h('div', { class: 'total' }, h('p', { class: 'score' }, h('strong', {}, '100'), h('span', {}, '/100')), praise),
             h('div', { class: 'marks wide' }, ...saved.losses.map(() => draw.mark('best')))),
           this.sharing(saved, 'Share result'),
           button('Review your moves', () => this.results(saved, true), 'quiet')),
@@ -264,11 +281,11 @@ export class App extends Daily {
     this.show(
       'results',
       header(this.game.name, `#${saved.number}`),
-      h('div', { class: 'total' }, h('h1', { class: 'score', 'aria-label': `${score} out of 100` }, h('strong', {}, String(score)), h('span', {}, '/100')), streak),
+      h('div', { class: 'total' }, h('h1', { class: 'score', 'aria-label': `${score} out of 100` }, h('strong', {}, String(score)), h('span', {}, '/100')), praise),
       this.rows(saved),
       h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
       this.sharing(saved, 'Share result'),
-      button('What the marks mean', () => this.#help(saved.number), 'quiet'),
+      button('What the marks mean', () => this.help(saved.number), 'quiet'),
       button('All challenges', () => this.history(), 'quiet'),
     );
   }
