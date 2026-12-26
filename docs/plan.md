@@ -123,6 +123,16 @@ One position a day and three tries to find the best move, at `/blot`. It shares 
 - **Puzzles** (`generator/src/puzzle.rs`): the best move leads by at least 0.05 points and wins at least 4 percentage points more often than any other move. The owner found leads made mostly of gammons ambiguous. Also, shallow and deep analysis agree on it, and there are 10 to 30 legal moves. A simple rule that likes hitting and making points, and dislikes loose blots, must pick a move that costs at least 0.08. Puzzles take turns between not hitting when you could, hitting when something else looks better, and leaving more blots in danger. These numbers are first guesses, to tune in testing.
 - **Gammons:** when at least half of what a try cost is gammons, the result says so, because the winning chances alone would make the mark look arbitrary.
 
+### Bear off (trial)
+
+**A trial at an unlisted address, `/bear-off`.** Nothing links to it and search engines are asked to leave it out. Ten rounds of five decisions, to choose from freely rather than one a day, played like On a roll. Every turn is a choice between clearing checkers quickly and staying safe. Next comes the owner's feedback: is it different enough from On a roll, and are the answers convincing?
+
+- **Before launch the rounds will be regenerated**, with a limit on how often similar positions and answers repeat. Until then everything is kept apart from the real game: files in `public/challenges/bear-off-trial`, results under `pipped:bear-off-trial:`, and scoring version 0 in links. Launch with version 1, the `bear-off` folder, and `name` without "(trial)".
+- **What changed from the original spec:** the opponent already has at least one checker off, so there are no gammons and the winning chance tells the whole story. The player starts with 9 to 12 checkers, and may be anywhere from behind to ahead. The stored replies can't hit, so the dice are chosen, and the help says so.
+- **After each move** it shows the checkers taken off, how many of the opponent's 36 rolls would hit, and the change in winning chance, for the player's move and the best one. When those numbers don't explain the answer, it says what does: a hit, or how many of the player's next rolls would force them to leave a checker open (`reasons` in `src/challenges/bear-off.ts`). It gives no reason it hasn't worked out, and nothing about danger is shown before the move is confirmed.
+- **Its own scoring lines** (`BEAR_OFF_LINES`), because mistakes cost more here: ⚪ up to 0.020, ⭕ up to 0.100, 🔴 up to 0.250, 🛑 beyond, and no points from 0.300.
+- Check the files with `node scripts/check-bear-off.ts` and `pipped-generator validate --game bear-off`.
+
 ### Scoring **[default, tune in playtesting]**
 
 For each decision, `loss = best equity - chosen equity`.

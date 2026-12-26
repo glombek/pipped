@@ -2,12 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { parseChallenge } from '../src/challenges/challenge.ts';
 import { bearResults, shots } from '../src/challenges/bear-off.ts';
-import type { Game } from '../src/challenges/games.ts';
+import { BEAR_OFF as game } from '../src/challenges/games.ts';
 import { dayOf } from '../src/core/dates.ts';
 import { decode } from '../src/core/position.ts';
 
-const folder = process.argv[2] ?? 'public/challenges/bear-off';
-const game: Game = { type: 'bear-off', name: 'Bear off', schema: 1, decisions: 5, answers: 5 };
+const folder = process.argv[2] ?? `public/challenges/${game.folder}`;
 const { launch, last, type } = JSON.parse(readFileSync(`${folder}/index.json`, 'utf8'));
 if (type !== game.type) throw new Error('index.json is for another game');
 let moves = 0;

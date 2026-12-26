@@ -1,0 +1,16 @@
+---
+// A trial, so nothing links here and search engines are asked to leave it out.
+import Page from '../layouts/Page.astro';
+import { gradients } from '../ui/drawings.ts';
+const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
+---
+
+<Page title="Bear off (trial) | Pipped: daily backgammon" description="Clear your checkers. Don’t get hit. A trial of a new game.">
+  <meta slot="head" name="robots" content="noindex" />
+  <Fragment set:html={gradients} />
+  <main id="app" data-base={base}>
+    <p class="loading">Setting up the board…</p>
+    <noscript>Pipped needs JavaScript to run.</noscript>
+  </main>
+  <script src="../ui/bear-off-main.ts"></script>
+</Page>

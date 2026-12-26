@@ -206,6 +206,15 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
 .rival { display: flex; justify-content: space-between; align-items: center; }
 .rival > div > strong { font-size: 20px; }
 
+/* Bear off: two moves side by side, and the danger they leave. */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.compare figure { margin: 0; }
+.compare svg { display: block; width: 100%; max-width: 230px; height: auto; margin: 4px 0; }
+.compare text { font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--mint); }
+.compare p { font-size: 16px; line-height: 1.3; }
+.risks p { line-height: 1.3; }
+.why { font-size: 16px; line-height: 1.3; color: #cfe6e3; }
+
 @media (max-width: 350px) {
   .prompt:has(.helps) h1 { font-size: 23px; }
   .helps { gap: 10px; }
@@ -227,6 +236,18 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   [data-screen='play']:has(.costs) .title { display: none; }
   .pair.even button { min-height: 48px; padding-block: 4px; }
   .verdict p { font-size: 16px; line-height: 1.25; }
+}
+
+/* Two moves' dangers and a reason, on a phone whose browser takes some of the screen. */
+@media (max-height: 760px) and (orientation: portrait) {
+  [data-screen='play']:has(.risks) .title { display: none; }
+  [data-screen='play'] .below:has(.risks) { gap: 7px; }
+  [data-screen='play']:has(.risks) .board { flex-basis: 260px; min-height: 260px; }
+  .risks { gap: 6px; }
+  .risks .bar-label { margin-bottom: 0; }
+  .risks p, .why { font-size: 15px; line-height: 1.25; }
+  .risks ~ .quiet { min-height: 36px; }
+  .risks ~ .main { min-height: 48px; }
 }
 
 /* With so much to choose, the picture only gets what's left, so Play is in view. */
@@ -284,6 +305,11 @@ h2 { margin: 8px 0 0; font-size: 18px; font-weight: 600; color: var(--mint); }
   /* What a move cost needs more room to explain, and so do results. */
   #app[data-screen='play']:has(.verdict) { --strip: 250px; }
   #app[data-screen='review'] { --strip: 240px; }
+  #app[data-screen]:has(.risks) { --strip: 285px; }
+  .risks p, .why { font-size: 15px; line-height: 1.25; }
+  .risks ~ .quiet { min-height: 40px; }
+  /* A line more than the other games have. */
+  [data-screen='start'] .panel:has(> .fine) { gap: 10px; padding-block: 12px; }
   .ending h1 { font-size: 28px; }
   .verdict p { font-size: 15px; line-height: 1.25; }
   .head, .below, .top, .bars { gap: 6px; }

@@ -40,6 +40,11 @@ export abstract class Daily extends Shell {
     return numberOn(localDay(), this.index.launch);
   }
 
+  /** The round to open when the address doesn't say. */
+  protected get current(): number {
+    return this.today;
+  }
+
   protected dated(number: number): string {
     return `This one is from ${formatDay(dayOf(number, this.index.launch))}.`;
   }
@@ -50,9 +55,14 @@ export abstract class Daily extends Shell {
     } catch (error) {
       return this.problem(error, () => void this.start());
     }
-    void this.#source.keepAhead(this.today, this.index.last);
+    void this.#source.keepAhead(this.current, this.index.last);
     this.#open();
     addEventListener('hashchange', () => this.#open());
+    this.watch();
+  }
+
+  /** Notices a new day. */
+  protected watch(): void {
     // Left open overnight, the start screen should offer the new day. A round in progress is left alone.
     let day = this.today;
     document.addEventListener('visibilitychange', () => {
@@ -63,10 +73,10 @@ export abstract class Daily extends Shell {
     });
   }
 
-  /** Follows the address: today's round, or the one in a shared link. */
+  /** Follows the address: the current round, or the one in a shared link. */
   #open(): void {
     const linked = linkedNumber(location.search);
-    const number = linked ?? this.today;
+    const number = linked ?? this.current;
     const result = linked === undefined ? undefined : this.read(location.hash);
     this.friend = result && { number, result };
     this.home(number);

@@ -34,7 +34,13 @@ impl Which {
     }
 
     fn folder(self, dir: Option<PathBuf>) -> PathBuf {
-        dir.unwrap_or_else(|| Path::new("public/challenges").join(self.game().kind))
+        // Bear off's rounds are only a trial, and will be replaced. Published ones never change, so
+        // they get a folder of their own.
+        let name = match self {
+            Which::BearOff => "bear-off-trial",
+            _ => self.game().kind,
+        };
+        dir.unwrap_or_else(|| Path::new("public/challenges").join(name))
     }
 }
 

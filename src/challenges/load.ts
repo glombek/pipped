@@ -19,7 +19,7 @@ export class Loader {
 
   constructor(base: string, game: Game) {
     this.#game = game;
-    this.#folder = `${base}challenges/${game.type}/`;
+    this.#folder = `${base}challenges/${game.folder ?? game.type}/`;
   }
 
   #url = (file: string): string => new URL(this.#folder + file, location.href).href;

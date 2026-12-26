@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { bearResults, hittingRolls, shots } from '../../src/challenges/bear-off.ts';
-import { encode, type Position } from '../../src/core/position.ts';
+import { awkwardRolls, bearResults, hittingRolls, reasons, shots, summary, threats } from '../../src/challenges/bear-off.ts';
+import { grade, parseChallenge, type Decision } from '../../src/challenges/challenge.ts';
+import { BEAR_OFF, BLOT, ON_A_ROLL } from '../../src/challenges/games.ts';
+import { decodeResult, encodeResult, shareText } from '../../src/challenges/share.ts';
+import { Store } from '../../src/challenges/store.ts';
+import { decode, encode, type Position } from '../../src/core/position.ts';
 import { Turn, type Dice } from '../../src/core/rules.ts';
+import { round } from '../play.ts';
 
 type Points = Record<number, number>;
 /** All numbered from White's side. Red's other checkers are out of the way unless told otherwise. */
@@ -81,5 +87,132 @@ describe('bearing off', () => {
     const turn = new Turn(theirs, [5, 3]);
     turn.play(turn.options().find((s) => s.hit)!);
     expect(turn.position[0]).toBe(-1); // White's checker, on White's bar
+  });
+});
+
+const { markFor, pointsFor, totalScore } = BEAR_OFF.scoring;
+
+describe('its own scoring', () => {
+  test('marks and points at the edges', () => {
+    expect([0, 20, 21, 100, 101, 250, 251].map(markFor)).toEqual(['best', 'best', 'small', 'small', 'blunder', 'blunder', 'big']);
+    expect([0, 20, 160, 299, 300, 999].map(pointsFor)).toEqual([100, 100, 50, 0, 0, 0]);
+  });
+  test('100 only without a mistake', () => {
+    expect(totalScore([20, 0, 0, 0, 0])).toBe(100);
+    expect(totalScore([21, 0, 0, 0, 0])).toBe(99);
+  });
+  test('the other games keep theirs', () => {
+    for (const { scoring } of [ON_A_ROLL, BLOT]) expect([80, 81, 150, 151].map(scoring.markFor)).toEqual(['small', 'blunder', 'blunder', 'big']);
+  });
+});
+
+describe('sharing', () => {
+  const losses = [0, 100, 0, 200, 0];
+  test('says it’s a trial', () => {
+    expect(shareText(3, { losses, name: 'Joe' }, 'https://pipped.joe.gl/bear-off', BEAR_OFF).split('\n')).toEqual([
+      'Pipped: Bear off (trial) #3', '81/100', '⚪⭕⚪🔴⚪', 'https://pipped.joe.gl/bear-off?c=3#1.0.002s005k00.Joe',
+    ]);
+    expect(shareText(3, { losses: [0, 0, 0, 0, 0], name: '' }, 'x', BEAR_OFF).split('\n')[1]).toBe('100/100');
+  });
+  test('links round trip, and only as this game’s trial', () => {
+    const link = encodeResult({ losses, name: 'Zoë' }, BEAR_OFF.scoring);
+    expect(decodeResult(`#${link}`, BEAR_OFF)).toEqual({ losses, name: 'Zoë' });
+    // A launched game would use a version of its own, as the others do.
+    expect(decodeResult(link.replace('1.0.', '1.1.'), BEAR_OFF)).toBeUndefined();
+    expect(decodeResult(link)).toBeUndefined();
+  });
+  test.each(['', '#', '#1.0.0000.', '#1.0.000000000000.', '#1.0.00000000-1.', '#1.0.0000000000.%E0%A4', '#1.0.0000000000.' + 'a'.repeat(500)])('ignores a broken result: %.30s', (fragment) =>
+    expect(decodeResult(fragment, BEAR_OFF)).toBeUndefined());
+});
+
+test('trial results are saved where the real game won’t look', () => {
+  const map = new Map<string, string>();
+  const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), key: () => null, length: 0 };
+  const store = new Store(storage, BEAR_OFF);
+  store.save({ ...store.start(1, '2026-12-24'), choices: ['x'], losses: [0], rolls: [[6, 5]] });
+  expect([...map.keys()]).toEqual(['pipped:bear-off-trial:1']);
+  expect(store.load(1)?.losses).toEqual([0]);
+});
+
+test('threats are red checkers behind one of White’s', () => {
+  expect(threats(board({ 6: 2, 2: 1 }, { 0: 1, 4: 1, ...REST, 21: 3 }))).toEqual([0, 4]);
+  expect(threats(board({ 3: 2 }, { 0: 1, 4: 1, ...REST, 21: 3 }))).toEqual([0]);
+  expect(threats(board({ 3: 2 }, { 4: 1, ...REST }))).toEqual([]);
+});
+
+describe('explaining an answer', () => {
+  /** One decision whose first result is best, scored however the test needs. */
+  const graded = (white: Points, red: Points, dice: Dice, best: Points, chosen: Points, redAfter = red, loss = 200) => {
+    const start = board(white, red);
+    const outcome = (end: Points, theirs: Points, equity: number) => {
+      const position = encode(board(end, theirs));
+      const { off, shots: hit } = bearResults(start, dice).get(position)!;
+      return { position, equity, win: 500 + equity / 2, risk: { off, shots: hit } };
+    };
+    const decision: Decision = { position: start, dice, outcomes: [outcome(best, redAfter, loss), outcome(chosen, red, 0)] };
+    return grade(decision, decision.outcomes[1]!.position, BEAR_OFF.scoring);
+  };
+  const B = [{ 6: 2, 5: 2, 4: 2 }, BAR, [5, 4] as Dice, { 6: 2, 4: 2, 1: 1 }, { 6: 2, 5: 1, 4: 1 }] as const;
+
+  test('says what each move did', () => {
+    const g = graded(...B);
+    expect(summary(g.chosen, g.chosenSteps)).toBe('2 off, 26 in 36 chance of being hit');
+    expect(summary(g.best, g.bestSteps)).toBe('1 off, 11 in 36 chance of being hit');
+  });
+  test('adds nothing when the numbers show it', () => expect(reasons(graded(...B))).toEqual([]));
+  test('counts awkward rolls when the numbers are the same', () => {
+    // Neither takes any off or leaves anything to hit, but one is harder to clear next time.
+    const g = graded({ 5: 2, 4: 2, 3: 2, 2: 2 }, BAR, [2, 1], { 4: 3, 3: 3, 2: 2 }, { 5: 2, 3: 3, 2: 3 });
+    expect([g.chosen, g.best].map((o) => awkwardRolls(decode(o.position)))).toEqual([20, 12]);
+    expect(reasons(g)).toEqual(['If Red stays put, 20 of your next 36 rolls will force you to leave a checker open. After the best move, only 12 will.']);
+  });
+  test('says when the best move hits', () => {
+    const red = { 3: 1, ...REST };
+    const g = graded({ 5: 2, 4: 2, 2: 2 }, red, [2, 1], { 5: 1, 4: 2, 3: 1, 2: 1, 1: 1 }, { 5: 2, 4: 2, 1: 1 }, { 0: 1, ...REST });
+    expect(summary(g.best, g.bestSteps)).toMatch(/^0 off, hits Red, \d+ in 36 chance of being hit$/);
+    expect(reasons(g)[0]).toBe('The best move hits a red checker, which has to start again from the bar.');
+  });
+  test('says nothing about a move as good as the best', () => expect(reasons(graded(...B, BAR, 20))).toEqual([]));
+});
+
+describe('trial rounds', () => {
+  const folder = `public/challenges/${BEAR_OFF.folder}`;
+  const { last } = JSON.parse(readFileSync(`${folder}/index.json`, 'utf8'));
+  const rounds = Array.from({ length: last }, (_, i) => i + 1);
+
+  test.each(rounds)('#%i replays with the app’s own rules, and every reason given is true', (n) => {
+    for (const decision of round(n).decisions) {
+      const legal = bearResults(decision.position, decision.dice);
+      expect(decision.outcomes.map((o) => o.position).sort()).toEqual([...legal.keys()].sort());
+      expect(decision.reply?.steps.some((s) => s.hit) ?? false).toBe(false);
+      for (const { position, risk } of decision.outcomes) {
+        const { off, shots: hit } = legal.get(position)!;
+        expect(risk).toEqual({ off, shots: hit });
+        const g = grade(decision, position, BEAR_OFF.scoring);
+        const [mine, best] = [g.chosen, g.best];
+        const said = reasons(g).join(' ');
+        const numbers = /^.*?(\d+) of your next 36 rolls.*, (none|only (\d+)) will\.$/.exec(said);
+        if (numbers) expect([Number(numbers[1]), Number(numbers[3] ?? 0)]).toEqual([mine, best].map((o) => awkwardRolls(decode(o.position))));
+        expect(said.includes('hits a red checker')).toBe(g.mark !== 'best' && decode(best.position)[0]! < decode(mine.position)[0]!);
+        // Whatever costs something either shows in the numbers or gets a reason.
+        if (g.mark !== 'best' && best.risk!.off <= off && best.risk!.shots >= hit) expect(said).not.toBe('');
+      }
+    }
+  });
+  test('damaged ones are refused', () => {
+    const broken = (change: (results: any[]) => void) => () => {
+      const file = JSON.parse(readFileSync(`${folder}/1.json`, 'utf8'));
+      change(file.decisions[0].results);
+      parseChallenge(file, 1, BEAR_OFF);
+    };
+    expect(broken(() => undefined)).not.toThrow();
+    expect(broken((r) => (r[0] = r[0].slice(0, 3)))).toThrow('damaged');
+    expect(broken((r) => (r[0][3] = 5))).toThrow('damaged');
+    expect(broken((r) => (r[0][4] = 37))).toThrow('damaged');
+    expect(broken((r) => (r[0][4] = '<b>'))).toThrow('damaged');
+  });
+  test('the example in the help isn’t from any of them', () => {
+    const example = encode(board({ 6: 2, 5: 2, 4: 2 }, BAR));
+    for (const n of rounds) for (const { position } of round(n).decisions) expect(encode(position)).not.toBe(example);
   });
 });

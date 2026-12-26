@@ -1,14 +1,23 @@
 import type { Day } from '../core/dates.ts';
 import { decode, flip, type Position } from '../core/position.ts';
 import { findPlay, type Dice, type Step } from '../core/rules.ts';
-import { markFor, pointsFor, type Mark } from '../core/scoring.ts';
+import { STANDARD, type Mark } from '../core/scoring.ts';
 import type { Game } from './games.ts';
+
+export interface Risk {
+  /** Checkers taken off this turn. */
+  off: number;
+  /** Red's rolls, out of the 36, that can hit next turn. */
+  shots: number;
+}
 
 export interface Outcome {
   position: string;
   /** Thousandths. */
   equity: number;
   win: number;
+  /** Only in games that have `risks`. */
+  risk?: Risk;
 }
 
 export interface Decision {
@@ -35,6 +44,8 @@ const sorted = ([a, b]: Dice): Dice => (a >= b ? [a, b] : [b, a]);
 const isDice = (d: unknown): d is Dice =>
   Array.isArray(d) && d.length === 2 && d.every((n) => Number.isInteger(n) && n >= 1 && n <= 6);
 
+const isCount = (n: number, most: number): boolean => Number.isInteger(n) && n >= 0 && n <= most;
+
 export function parseChallenge(raw: unknown, number: number, game: Game): Challenge {
   const file = raw as Record<string, any>;
   check(file && file.schema === game.schema, 'This challenge needs a newer version of the app');
@@ -45,9 +56,11 @@ export function parseChallenge(raw: unknown, number: number, game: Game): Challe
     return {
       position: decode(d.position),
       dice: sorted(d.dice),
-      outcomes: d.results.map(([position, equity, win]: [string, number, number]) => {
+      outcomes: d.results.map(([position, equity, win, off, shots]: [string, number, number, number, number]): Outcome => {
         check(Number.isFinite(equity) && Number.isFinite(win));
-        return { position, equity, win };
+        if (!game.risks) return { position, equity, win };
+        check(isCount(off, 4) && isCount(shots, 36));
+        return { position, equity, win, risk: { off, shots } };
       }),
     };
   });
@@ -77,7 +90,7 @@ export interface Grade {
   bestSteps: Step[];
 }
 
-export function grade(decision: Decision, position: string): Grade {
+export function grade(decision: Decision, position: string, { markFor, pointsFor } = STANDARD): Grade {
   const best = decision.outcomes[0]!;
   const chosen = decision.outcomes.find((o) => o.position === position);
   check(chosen, 'That move has no score');

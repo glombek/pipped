@@ -1,5 +1,5 @@
-import { SCORING, isPerfect, markFor, totalScore } from '../core/scoring.ts';
-import { ON_A_ROLL } from './games.ts';
+import { SCORING, STANDARD } from '../core/scoring.ts';
+import { ON_A_ROLL, type Game } from './games.ts';
 
 export interface SharedResult {
   losses: number[];
@@ -17,16 +17,16 @@ export function cleanName(name: string): string {
 }
 
 /** `format.scoring.losses.name`: two base-36 characters for each answer, and no moves. */
-export function encodeResult({ losses, name }: SharedResult): string {
+export function encodeResult({ losses, name }: SharedResult, { lines } = STANDARD): string {
   const digits = losses.map((l) => Math.min(l, MAX_LOSS).toString(36).padStart(2, '0')).join('');
-  return `${FORMAT}.${SCORING.version}.${digits}.${encodeURIComponent(cleanName(name))}`;
+  return `${FORMAT}.${lines.version}.${digits}.${encodeURIComponent(cleanName(name))}`;
 }
 
 /** Undefined for anything that isn't a result, including one scored by other rules. Each game checks the losses make sense. */
-export function readResult(fragment: string): SharedResult | undefined {
+export function readResult(fragment: string, { lines } = STANDARD): SharedResult | undefined {
   if (fragment.length > 300) return undefined;
   const match = /^#?(\d+)\.(\d+)\.([0-9a-z]+)\.(.*)$/s.exec(fragment);
-  if (!match || Number(match[1]) !== FORMAT || Number(match[2]) !== SCORING.version) return undefined;
+  if (!match || Number(match[1]) !== FORMAT || Number(match[2]) !== lines.version) return undefined;
   const digits = match[3]!;
   if (digits.length % 2) return undefined;
   try {
@@ -39,22 +39,23 @@ export function readResult(fragment: string): SharedResult | undefined {
   }
 }
 
-/** A whole round of On a roll. */
-export function decodeResult(fragment: string): SharedResult | undefined {
-  const result = readResult(fragment);
-  return result?.losses.length === ON_A_ROLL.decisions ? result : undefined;
+/** A whole round of On a roll, or of another game with one answer to each decision. */
+export function decodeResult(fragment: string, game: Game = ON_A_ROLL): SharedResult | undefined {
+  const result = readResult(fragment, game.scoring);
+  return result?.losses.length === game.decisions ? result : undefined;
 }
 
-export const resultLink = (page: string, number: number, result: SharedResult): string =>
-  `${page}?c=${number}#${encodeResult(result)}`;
+export const resultLink = (page: string, number: number, result: SharedResult, scoring = STANDARD): string =>
+  `${page}?c=${number}#${encodeResult(result, scoring)}`;
 
-export function shareText(number: number, result: SharedResult, page: string): string {
+export function shareText(number: number, result: SharedResult, page: string, game: Game = ON_A_ROLL): string {
   const { losses } = result;
+  const { isPerfect, markFor, totalScore } = game.scoring;
   return [
-    `Pipped: ${ON_A_ROLL.name} #${number}`,
-    `${totalScore(losses)}/100${isPerfect(losses) ? ' I’m on a roll!' : ''}`,
+    `Pipped: ${game.name} #${number}`,
+    `${totalScore(losses)}/100${isPerfect(losses) && game.cheer ? ` ${game.cheer}` : ''}`,
     losses.map((l) => SCORING.marks[markFor(l)].emoji).join(''),
-    resultLink(page, number, result),
+    resultLink(page, number, result, game.scoring),
   ].join('\n');
 }
 

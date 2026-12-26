@@ -1,7 +1,7 @@
 import { CHECKERS, OFF, WHITE_BAR, off, type Position, type Side } from '../core/position.ts';
 import type { Dice, Step } from '../core/rules.ts';
 import type { Cube } from '../game/cube.ts';
-import { checker, cube, die } from './drawings.ts';
+import { checker, cube, die, warning } from './drawings.ts';
 import { buzzing, h, still, wait } from './dom.ts';
 
 const FRAME = 16;
@@ -71,6 +71,8 @@ export class Board {
   #dice = document.createElementNS(svgNS, 'g');
   #cubeEl = document.createElementNS(svgNS, 'g');
   #cube: (Cube & { offered?: boolean }) | undefined;
+  /** Finds red checkers to point out, given the position. */
+  #warn: (position: Position) => readonly number[] = () => [];
   #summary = h('p', { class: 'sr-only' });
   #buttons = new Map<Place, HTMLButtonElement>();
   #ticks = new Map<Place, HTMLInputElement>();
@@ -142,6 +144,18 @@ export class Board {
   /** The same for buttons. There's one for the bar, whoever's checkers are on it. */
   #button(place: Place): Place {
     return place === WHITE_BAR ? place : this.#seen(place);
+  }
+
+  /** Points out red checkers, wherever `find` says they matter. */
+  warn(find: (position: Position) => readonly number[]): void {
+    this.#warn = find;
+  }
+
+  /** Where `find` says, from the pieces as they stand. */
+  #warned(): readonly number[] {
+    const position = Array<number>(26).fill(0);
+    for (const { side, place } of this.#all) if (place !== 'off') position[place]! += side;
+    return this.#warn(position);
   }
 
   /** Shows a position at once. `tray` makes room for checkers borne off. */
@@ -276,6 +290,7 @@ export class Board {
 
   #layout(): void {
     const { R, wide } = this.#shape;
+    const warned = this.#warned();
     const counts = new Map<string, number>();
     for (const p of this.#all) counts.set(p.side + ':' + p.place, (counts.get(p.side + ':' + p.place) ?? 0) + 1);
     const placed = new Map<string, number>();
@@ -285,13 +300,14 @@ export class Board {
       placed.set(key, i + 1);
       const [x, y] = this.#at(p.side, p.place, i, counts.get(key)!);
       p.el.style.transform = `translate(${x}px, ${y}px)`;
-      const look = p.place === 'off' ? (wide ? 'side' : 'off') : `flat${R}`;
+      const pointed = p.side === -1 && p.place !== 'off' && warned.includes(p.place);
+      const look = p.place === 'off' ? (wide ? 'side' : 'off') : `flat${R}${pointed ? '!' : ''}`;
       if (p.el.dataset.shape !== look) {
         p.el.dataset.shape = look;
         const [fill, edge] = p.side === 1 ? ['#f3ecdd', '#8d8471'] : ['#e0392c', '#7d150e'];
         p.el.innerHTML = look === 'off' ? `<rect x="-4" y="-9" width="8" height="18" rx="2" fill="${fill}" stroke="${edge}"/>`
           : look === 'side' ? `<rect x="-10" y="-3.4" width="20" height="6.8" rx="2" fill="${fill}" stroke="${edge}"/>`
-          : checker(p.side, R);
+          : checker(p.side, R) + (pointed ? warning(R) : '');
       }
     }
   }
@@ -446,7 +462,9 @@ export class Board {
       if (count(side, 'off')) on.push(count(side, 'off') === CHECKERS ? 'all borne off' : `${count(side, 'off')} borne off`);
       return on.join(', ');
     };
-    this.#summary.textContent = `White has ${list(1, WHITE_BAR)}. Red has ${list(-1, 0)}.${this.#cube ? ` ${described(this.#cube)}` : ''}`;
+    const warned = this.#warned().map((at) => (at === 0 ? 'the bar' : `point ${this.#seen(at)}`));
+    const dangers = warned.length > 0 ? ` Red can still hit from ${warned.join(' and ')}.` : '';
+    this.#summary.textContent = `White has ${list(1, WHITE_BAR)}. Red has ${list(-1, 0)}.${dangers}${this.#cube ? ` ${described(this.#cube)}` : ''}`;
     for (const [place, button] of this.#buttons) {
       const where = place === 'off' ? 'Bear off' : place === WHITE_BAR ? 'Bar' : `Point ${this.#seen(place)}`;
       const at = place === WHITE_BAR ? this.#seen(place) : place;

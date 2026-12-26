@@ -140,8 +140,9 @@ mod tests {
 
     #[test]
     fn checks_what_bear_off_adds() {
-        let sample =
-            || -> Challenge { read(Path::new("../public/challenges/bear-off/1.json")).unwrap() };
+        let sample = || -> Challenge {
+            read(Path::new("../public/challenges/bear-off-trial/1.json")).unwrap()
+        };
         assert_eq!(challenge(&sample(), &BEAR_OFF, 1), Ok(()));
         let broken = |change: fn(&mut Outcome)| {
             let mut c = sample();

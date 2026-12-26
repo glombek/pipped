@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { BLOT, ON_A_ROLL } from '../src/challenges/games.ts';
+import { BEAR_OFF, BLOT, ON_A_ROLL } from '../src/challenges/games.ts';
 import { parseChallenge, type Decision } from '../src/challenges/challenge.ts';
 import { decode } from '../src/core/position.ts';
 import { findPlay } from '../src/core/rules.ts';
@@ -13,6 +13,8 @@ export const challenge = (n: number) =>
   parseChallenge(JSON.parse(readFileSync(`public/challenges/on-a-roll/${n}.json`, 'utf8')), n, ON_A_ROLL);
 export const puzzle = (n: number) =>
   parseChallenge(JSON.parse(readFileSync(`public/challenges/${BLOT.type}/${n}.json`, 'utf8')), n, BLOT).decisions[0]!;
+export const round = (n: number) =>
+  parseChallenge(JSON.parse(readFileSync(`public/challenges/${BEAR_OFF.folder}/${n}.json`, 'utf8')), n, BEAR_OFF);
 
 /** Moves the checkers by tapping the board, a step at a time. */
 export async function enterMove(page: Page, decision: Pick<Decision, 'position' | 'dice'>, position: string): Promise<void> {

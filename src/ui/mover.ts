@@ -8,6 +8,9 @@ import { undoIcon } from './drawings.ts';
 
 type Place = number | 'off';
 
+/** Only White's says pips, to save room. */
+const pipsLeft = (position: Position, side: Side): string => `${pipCount(position, side)}${side === 1 ? ' pips' : ''}`;
+
 /** A board on which the player builds one move by tapping, then confirms it. */
 export class Mover {
   readonly board: Board;
@@ -28,6 +31,7 @@ export class Mover {
   #open = true;
   #side: Side = 1;
   #names: readonly [string, string];
+  #left: (position: Position, side: Side) => string;
   /** Counts slides, so only the latest one shows its choices when it ends. */
   #slides = 0;
   #tray = false;
@@ -35,9 +39,10 @@ export class Mover {
   /** Changes with every question, so an animation from an earlier one can't bring its choices back. */
   #asked = 0;
 
-  /** `names` go with the pips left, White's first. */
-  constructor(confirmed: (position: string) => void, names: readonly [string, string] = ['You, White', 'Computer, Red']) {
+  /** `names` go with what's left, White's first. `left` counts it, in pips unless told otherwise. */
+  constructor(confirmed: (position: string) => void, names: readonly [string, string] = ['You, White', 'Computer, Red'], left = pipsLeft) {
     this.#names = names;
+    this.#left = left;
     this.#confirmed = confirmed;
     this.board = new Board((place) => this.#tapped(place));
     this.controls = [this.#status, h('div', { class: 'pair' }, this.#undo, this.#confirm)];
@@ -55,8 +60,8 @@ export class Mover {
   }
 
   #count(position: Position): void {
-    const line = ([1, -1] as const).map((side, i) => `${this.#names[i]}: ${pipCount(this.#seen(position), side)}`);
-    this.#status.replaceChildren(h('p', { class: 'pips' }, h('span', {}, `${line[0]} pips`), h('span', {}, line[1]!)));
+    const line = ([1, -1] as const).map((side, i) => `${this.#names[i]}: ${this.#left(this.#seen(position), side)}`);
+    this.#status.replaceChildren(h('p', { class: 'pips' }, h('span', {}, line[0]!), h('span', {}, line[1]!)));
   }
 
   /** `tray` makes room for borne-off checkers. `refuse` can turn down a finished move, saying why. `roll` shows the dice being thrown. */

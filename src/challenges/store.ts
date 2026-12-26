@@ -1,6 +1,5 @@
 import { dayOf, type Day } from '../core/dates.ts';
 import type { Dice } from '../core/rules.ts';
-import { SCORING } from '../core/scoring.ts';
 import { ON_A_ROLL, type Game } from './games.ts';
 
 /** One challenge, saved after every answer, so a closed app resumes. */
@@ -88,7 +87,7 @@ export class Store extends Keep {
     this.#game = game;
   }
 
-  #key = (number: number): string => `pipped:${this.#game.type}:${number}`;
+  #key = (number: number): string => `pipped:${this.#game.folder ?? this.#game.type}:${number}`;
 
   load(number: number): Saved | undefined {
     return readable(this.read(this.#key(number)), number, this.#game);
@@ -99,7 +98,7 @@ export class Store extends Keep {
   }
 
   start(number: number, today: Day): Saved {
-    return { schema: 1, type: this.#game.type, number, scoring: SCORING.version, startedOn: today, choices: [], losses: [], rolls: [] };
+    return { schema: 1, type: this.#game.type, number, scoring: this.#game.scoring.lines.version, startedOn: today, choices: [], losses: [], rolls: [] };
   }
 
   /** Days of On a roll in a row, each finished and started on its own day. Today not played yet doesn't break it. */
@@ -118,5 +117,5 @@ export class Store extends Keep {
   }
 }
 
-/** A whole round of On a roll. */
-export const isFinished = (saved: Saved): boolean => saved.losses.length === ON_A_ROLL.decisions;
+/** A whole round of On a roll, or of another game with one answer to each decision. */
+export const isFinished = (saved: Saved, game: Game = ON_A_ROLL): boolean => saved.losses.length === game.decisions;

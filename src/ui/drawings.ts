@@ -1,4 +1,4 @@
-import type { Side } from '../core/position.ts';
+import { RED_BAR, type Position, type Side } from '../core/position.ts';
 import type { Dice } from '../core/rules.ts';
 import { SCORING, type Mark } from '../core/scoring.ts';
 import { drawing } from './dom.ts';
@@ -17,6 +17,10 @@ export function checker(side: Side, r: number, x = 0, y = 0): string {
 <circle cx="${x}" cy="${y}" r="${r * 0.66}" fill="${white ? '#f3ecdd' : '#cf2f23'}" stroke="${white ? '#cfc4ae' : '#9b1c13'}" stroke-width="${r * 0.09}"/>
 ${white ? '' : `<circle cx="${x}" cy="${y}" r="${r * 0.2}" fill="#ffd9d2"/>`}`;
 }
+
+/** Over a checker that matters: an exclamation mark, in place of Red's dot. */
+export const warning = (r: number, x = 0, y = 0): string =>
+  `<circle cx="${x}" cy="${y}" r="${r * 0.62}" fill="#fdfaf3"/><rect x="${x - r * 0.12}" y="${y - r * 0.44}" width="${r * 0.24}" height="${r * 0.5}" rx="${r * 0.08}" fill="#a8160c"/><circle cx="${x}" cy="${y + r * 0.3}" r="${r * 0.14}" fill="#a8160c"/>`;
 
 const SPOTS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
@@ -75,9 +79,34 @@ export const preloadedArt = () => art([0, 1, 2].map((i) => checker(-1, 58, 104, 
 export const freeArt = () => art(checker(-1, 70, 118, 262) + checker(1, 70, 272, 262) + die(5, 92, 92, 66) + die(3, 92, 206, 66));
 /** One checker, all alone. */
 export const blotArt = () => art(checker(1, 96, 195, 280));
+/** Two white checkers together, and a red one waiting for a third. */
+export const bearArt = () => art(checker(1, 58, 195, 344) + checker(1, 58, 195, 238) + checker(1, 58, 325, 344) + checker(-1, 58, 65, 344) + warning(58, 65, 344));
 /** A white checker a nose ahead of a red one: pipped. */
 export const pippedArt = () => art(checker(-1, 78, 130, 272) + checker(1, 78, 235, 164));
 export const perfectArt = () => art(Array.from({ length: 8 }, (_, i) => checker(1, 54, 70 + i * 35, 336 - i * 35)).join(''));
+
+/** Just White's home board and the bar, for showing two moves side by side. `label` describes it. */
+export function homeBoard(position: Position, label: string): SVGSVGElement {
+  const x = (point: number) => 48 + (6 - point) * 24;
+  const points = [6, 5, 4, 3, 2, 1].map((p) =>
+    `<polygon points="${x(p) - 11},104 ${x(p) + 11},104 ${x(p)},24" fill="${p % 2 ? '#a9d3cf' : '#0a3640'}"/><text x="${x(p)}" y="117">${p}</text>`);
+  const whites = [6, 5, 4, 3, 2, 1].flatMap((p) => Array.from({ length: Math.max(0, position[p]!) }, (_, i) => checker(1, 11, x(p), 92 - i * 22)));
+  const reds = Array.from({ length: -position[RED_BAR]! }, (_, i) => checker(-1, 11, 17, 92 - i * 22) + warning(11, 17, 92 - i * 22));
+  return drawing(`<svg class="home-board" role="img" aria-label="${label}" viewBox="0 0 184 122"><rect width="184" height="122" rx="10" fill="#072a33"/><rect x="34" y="8" width="146" height="96" fill="#125461"/>${[...points, ...whites, ...reds].join('')}</svg>`);
+}
+
+/** All 36 rolls, with a cross on those that hit. */
+export function rolls(hitting: readonly Dice[]): SVGSVGElement {
+  const faces = [1, 2, 3, 4, 5, 6];
+  const hit = (a: number, b: number) => hitting.some(([x, y]) => x === a && y === b);
+  const cells = faces.flatMap((a) => faces.map((b) => {
+    const [x, y] = [b * 22, a * 22];
+    return `<rect x="${x + 1}" y="${y + 1}" width="20" height="20" rx="4" fill="${hit(a, b) ? '#ff5a48' : '#072a33'}"/>${hit(a, b) ? `<path d="m${x + 7} ${y + 7} 8 8m0-8-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>` : ''}`;
+  }));
+  const sides = faces.map((n) => die(n, 16, n * 22 + 3, 3, -1) + die(n, 16, 3, n * 22 + 3, -1));
+  const said = hitting.filter(([a, b]) => a >= b).map((d) => d.join('-')).join(', ');
+  return drawing(`<svg class="rolls" role="img" aria-label="${hitting.length} of Red’s 36 rolls hit: ${said}, either way round" viewBox="0 0 154 154">${sides.join('')}${cells.join('')}</svg>`);
+}
 
 const icon = (paths: string) => () =>
   drawing(`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24">${paths}</svg>`);

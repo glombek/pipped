@@ -1,5 +1,5 @@
 import { grade, type Challenge, type Decision, type Grade } from '../challenges/challenge.ts';
-import { ON_A_ROLL as GAME } from '../challenges/games.ts';
+import { ON_A_ROLL, type Game } from '../challenges/games.ts';
 import { Loader } from '../challenges/load.ts';
 import { decodeResult, shareText, type SharedResult } from '../challenges/share.ts';
 import { Store, isFinished, type Saved } from '../challenges/store.ts';
@@ -7,7 +7,7 @@ import { localDay } from '../core/dates.ts';
 import { notation } from '../core/notation.ts';
 import { decode, type Position } from '../core/position.ts';
 import type { Step } from '../core/rules.ts';
-import { SCORING, isPerfect, markFor, pointsFor, totalScore } from '../core/scoring.ts';
+import { SCORING } from '../core/scoring.ts';
 import { Board } from './board.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
@@ -21,31 +21,37 @@ const ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
 const ENDINGS: Record<string, string> = { one: 'st', two: 'nd', few: 'rd' };
 const ordinal = (n: number) => `${n}${ENDINGS[ordinals.select(n)] ?? 'th'}`;
 
+/** On a roll, and what Bear off shares with it. */
 export class App extends Daily {
-  protected readonly noun = 'challenge';
+  protected readonly noun: string = 'challenge';
 
-  protected store = new Store(deviceStorage(), GAME);
+  protected game: Game;
+  protected store: Store;
   protected loader: Loader;
 
-  constructor(root: HTMLElement, base: string) {
-    const loader = new Loader(base, GAME);
-    super(root, base, GAME, loader);
+  constructor(root: HTMLElement, base: string, game: Game = ON_A_ROLL) {
+    const loader = new Loader(base, game);
+    super(root, base, game, loader);
+    this.game = game;
     this.loader = loader;
+    this.store = new Store(deviceStorage(), game);
   }
 
-  protected read = decodeResult;
+  protected read(fragment: string): SharedResult | undefined {
+    return decodeResult(fragment, this.game);
+  }
 
   protected status(number: number): Node | 'begun' | undefined {
     const saved = this.store.load(number);
     if (!saved?.losses.length) return undefined;
-    return isFinished(saved) ? h('strong', {}, String(totalScore(saved.losses))) : 'begun';
+    return isFinished(saved, this.game) ? h('strong', {}, String(this.game.scoring.totalScore(saved.losses))) : 'begun';
   }
 
-  #progress(losses: readonly number[], current: number): HTMLElement {
-    const marks = Array.from({ length: GAME.decisions }, (_, i) =>
-      i < losses.length ? draw.mark(markFor(losses[i]!)) : draw.pending(i === current),
+  protected progress(losses: readonly number[], current: number): HTMLElement {
+    const marks = Array.from({ length: this.game.decisions }, (_, i) =>
+      i < losses.length ? draw.mark(this.game.scoring.markFor(losses[i]!)) : draw.pending(i === current),
     );
-    return h('div', { class: 'progress' }, h('div', { class: 'marks' }, ...marks), h('span', {}, `Decision ${current + 1} of ${GAME.decisions}`));
+    return h('div', { class: 'progress' }, h('div', { class: 'marks' }, ...marks), h('span', {}, `Decision ${current + 1} of ${this.game.decisions}`));
   }
 
   // Start
@@ -54,19 +60,19 @@ export class App extends Daily {
     const today = this.today;
     const saved = this.store.load(number);
     const friend = this.friend?.number === number ? this.friend.result : undefined;
-    if (saved && isFinished(saved)) return friend ? this.#versus(saved, friend) : void this.#results(saved);
+    if (saved && isFinished(saved, this.game)) return friend ? this.versus(saved, friend) : void this.results(saved);
     const label = saved?.losses.length ? 'Carry on with' : 'Play';
     const dated = number === today ? 'Everyone gets the same positions today.' : this.dated(number);
     this.show(
       'start',
       draw.startArt(),
       h('div', { class: 'panel' },
-        h('div', {}, brand(), h('h1', {}, GAME.name)),
+        h('div', {}, brand(), h('h1', {}, this.game.name)),
         friend
           ? h('p', { class: 'lead' }, h('strong', {}, friend.name || 'A friend'), ' has challenged you. Play the same eight decisions, then see who did better.')
           : h('p', { class: 'lead' }, `Eight decisions, one best move each. ${dated}`),
         h('div', { class: 'actions' },
-          button(`${label} challenge #${number}`, () => void this.#load(number)),
+          button(`${label} challenge #${number}`, () => void this.load(number)),
           button('How it works', () => this.#help(number), 'quiet'),
           button('All challenges', () => this.history(), 'quiet')),
       ),
@@ -91,7 +97,7 @@ export class App extends Daily {
 
   // Playing
 
-  async #load(number: number): Promise<void> {
+  protected async load(number: number): Promise<void> {
     const screen = this.screen;
     this.busy = true; // From the tap, so nothing takes over while the challenge loads.
     try {
@@ -100,33 +106,42 @@ export class App extends Daily {
       const saved = this.store.load(number) ?? this.store.start(number, localDay());
       // Safari and others are less likely to clear storage once asked.
       void navigator.storage?.persist?.().catch(() => undefined);
-      this.#play(challenge, saved);
+      this.play(challenge, saved);
     } catch (error) {
-      if (screen === this.screen) this.problem(error, () => void this.#load(number));
+      if (screen === this.screen) this.problem(error, () => void this.load(number));
     }
   }
 
-  #play(challenge: Challenge, saved: Saved): void {
+  protected mover(confirmed: (position: string) => void): Mover {
+    return new Mover(confirmed);
+  }
+
+  /** Whatever this game adds to a board that's only for looking at. */
+  protected dressed(board: Board): Board {
+    return board;
+  }
+
+  protected play(challenge: Challenge, saved: Saved): void {
     const top = h('div', { class: 'top' });
     const panel = h('div', { class: 'below' });
     let decision!: Decision;
     let number = 0;
-    const mover = new Mover((position) => answer(position));
+    const mover = this.mover((position) => answer(position));
     const { board, say } = mover;
-    const screen = this.show('play', h('div', { class: 'head' }, header(GAME.name, `#${challenge.number}`), top), board.el, panel);
+    const screen = this.show('play', h('div', { class: 'head' }, header(this.game.name, `#${challenge.number}`), top), board.el, panel);
     const gone = () => screen !== this.screen;
     const heading = (title: string) => h('h1', {}, title);
 
     const ask = (note = '') => {
       number = saved.losses.length;
       decision = challenge.decisions[number]!;
-      top.replaceChildren(this.#progress(saved.losses, number), h('div', { class: 'prompt' }, heading('Find White’s best move'), say));
+      top.replaceChildren(this.progress(saved.losses, number), h('div', { class: 'prompt' }, heading('Find White’s best move'), say));
       panel.replaceChildren(...mover.controls);
       mover.ask(decision, needsTray(decision), `${note}You rolled ${decision.dice.join('-')}.`, undefined, true);
     };
 
     const answer = (position: string) => {
-      const graded = grade(decision, position);
+      const graded = grade(decision, position, this.game.scoring);
       saved.choices.push(position);
       saved.losses.push(graded.loss);
       saved.rolls.push(decision.dice);
@@ -136,15 +151,15 @@ export class App extends Daily {
 
     const feedback = async (graded: Grade) => {
       mover.stop();
-      const last = saved.losses.length === GAME.decisions;
+      const last = saved.losses.length === this.game.decisions;
       const same = graded.chosen === graded.best;
       const next = button(last ? 'See your result' : same ? 'Carry on' : 'Continue from the best move', () => {
-        if (last) this.#finish(saved);
+        if (last) this.finish(saved);
         else void reply();
       });
       const title = h('h1', { tabindex: '-1' }, same ? 'Best move' : graded.mark === 'best' ? 'As good as the best' : SCORING.marks[graded.mark].label);
-      top.replaceChildren(this.#progress(saved.losses, number));
-      panel.replaceChildren(...this.#verdict(graded, decision.outcomes.length, title), next);
+      top.replaceChildren(this.progress(saved.losses, number));
+      panel.replaceChildren(...this.verdict(graded, decision.outcomes.length, title), next);
       title.focus({ preventScroll: true });
       board.choose({ actions: new Map() });
       board.dice(decision.dice);
@@ -170,7 +185,7 @@ export class App extends Daily {
       const { dice, steps, position } = answer!;
       const title = heading('Computer rolls');
       say.textContent = '';
-      top.replaceChildren(this.#progress(saved.losses, number + 1), h('div', { class: 'prompt' }, title, say));
+      top.replaceChildren(this.progress(saved.losses, number + 1), h('div', { class: 'prompt' }, title, say));
       mover.stop(best);
       panel.replaceChildren(...mover.controls);
       await board.roll(dice, -1);
@@ -192,20 +207,19 @@ export class App extends Daily {
     ask();
   }
 
-  #verdict(graded: Grade, moves: number, title: HTMLElement): HTMLElement[] {
-    const { chosen, best, mark, rank } = graded;
+  /** What the choice cost, in words. */
+  protected cost({ chosen, best, mark }: Grade): string {
+    if (chosen === best) return `${percent(best.win)} chance of winning`;
     const drop = best.win - chosen.win;
-    const detail =
-      chosen === best
-        ? `${percent(best.win)} chance of winning`
-        : mark !== 'best' && drop < 5
-          ? 'Wins about as often, but for fewer points'
-          : drop > 0
-            ? `Win chance drops ${(drop / 10).toFixed(1)} points`
-            : 'Too close to call';
+    if (mark !== 'best' && drop < 5) return 'Wins about as often, but for fewer points';
+    return drop > 0 ? `Win chance drops ${(drop / 10).toFixed(1)} points` : 'Too close to call';
+  }
+
+  protected verdict(graded: Grade, moves: number, title: HTMLElement): HTMLElement[] {
+    const { chosen, best, mark, rank } = graded;
     const ranked = rank > 1 && `Ranked ${ordinal(rank)} of ${moves} moves`;
     return [
-      h('div', { class: 'verdict' }, draw.mark(mark), h('div', {}, title, h('p', {}, detail), ranked && h('p', {}, ranked))),
+      h('div', { class: 'verdict' }, draw.mark(mark), h('div', {}, title, h('p', {}, this.cost(graded)), ranked && h('p', {}, ranked))),
       h('div', { class: 'bars' },
         chosen !== best && winBar('You played', notation(graded.chosenSteps), chosen.win, mark),
         winBar(chosen === best ? 'You played' : 'Best was', notation(graded.bestSteps), best.win, 'best')),
@@ -214,13 +228,22 @@ export class App extends Daily {
 
   // Afterwards
 
-  #finish(saved: Saved): void {
+  protected finish(saved: Saved): void {
     const friend = this.friend;
-    if (friend?.number === saved.number) this.#versus(saved, friend.result);
-    else this.#results(saved);
+    if (friend?.number === saved.number) this.versus(saved, friend.result);
+    else this.results(saved);
   }
 
-  #results(saved: Saved, plain = false): void {
+  /** Every decision with its mark, to tap for another look. */
+  protected rows(saved: Saved): HTMLElement {
+    const { markFor, pointsFor } = this.game.scoring;
+    return h('ol', { class: 'rows' }, ...saved.losses.map((loss, i) =>
+      h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => void this.review(saved, i) },
+        h('span', { class: 'n' }, String(i + 1)), draw.mark(markFor(loss)), h('span', { class: 'when' }, SCORING.marks[markFor(loss)].label), draw.smallDice(saved.rolls[i]!), h('strong', {}, String(pointsFor(loss)))))));
+  }
+
+  protected results(saved: Saved, plain = false): void {
+    const { isPerfect, totalScore } = this.game.scoring;
     const score = totalScore(saved.losses);
     const days = this.store.streak(this.today, this.index.launch);
     const streak = days > 1 && h('p', { class: 'streak' }, `${days} days`, h('br'), 'in a row');
@@ -233,35 +256,33 @@ export class App extends Daily {
           h('div', {},
             h('div', { class: 'total' }, h('p', { class: 'score' }, h('strong', {}, '100'), h('span', {}, '/100')), streak),
             h('div', { class: 'marks wide' }, ...saved.losses.map(() => draw.mark('best')))),
-          this.#sharing(saved, 'Share result'),
-          button('Review your moves', () => this.#results(saved, true), 'quiet')),
+          this.sharing(saved, 'Share result'),
+          button('Review your moves', () => this.results(saved, true), 'quiet')),
       );
       return;
     }
-    const rows = saved.losses.map((loss, i) =>
-      h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => void this.#review(saved, i) },
-        h('span', { class: 'n' }, String(i + 1)), draw.mark(markFor(loss)), h('span', { class: 'when' }, SCORING.marks[markFor(loss)].label), draw.smallDice(saved.rolls[i]!), h('strong', {}, String(pointsFor(loss))))));
     this.show(
       'results',
-      header(GAME.name, `#${saved.number}`),
+      header(this.game.name, `#${saved.number}`),
       h('div', { class: 'total' }, h('h1', { class: 'score', 'aria-label': `${score} out of 100` }, h('strong', {}, String(score)), h('span', {}, '/100')), streak),
-      h('ol', { class: 'rows' }, ...rows),
+      this.rows(saved),
       h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
-      this.#sharing(saved, 'Share result'),
+      this.sharing(saved, 'Share result'),
       button('What the marks mean', () => this.#help(saved.number), 'quiet'),
       button('All challenges', () => this.history(), 'quiet'),
     );
   }
 
-  #sharing = (saved: Saved, text: string) =>
-    sharing(this.store, text, (name) => shareText(saved.number, { losses: saved.losses, name }, this.page));
+  protected sharing = (saved: Saved, text: string) =>
+    sharing(this.store, text, (name) => shareText(saved.number, { losses: saved.losses, name }, this.page, this.game));
 
-  #versus(saved: Saved, friend: SharedResult): void {
+  protected versus(saved: Saved, friend: SharedResult): void {
+    const { markFor, totalScore } = this.game.scoring;
     const mine = totalScore(saved.losses);
     const theirs = totalScore(friend.losses);
     const who = friend.name || 'Your friend';
     const gap = plural(Math.abs(mine - theirs), 'point');
-    const at = `${GAME.name}\u00a0#${saved.number}`;
+    const at = `${this.game.name}\u00a0#${saved.number}`;
     const [title, detail] =
       theirs > mine
         ? ['You’ve been pipped!', `${who} beat you by ${gap} at ${at}.`]
@@ -278,27 +299,27 @@ export class App extends Daily {
         h('div', {}, brand(), h('h1', {}, title!), h('p', { class: 'lead' }, detail!)),
         row(who, friend.losses),
         row('You', saved.losses),
-        this.#sharing(saved, 'Send yours back'),
+        this.sharing(saved, 'Send yours back'),
         button('Your full result', () => {
           this.friend = undefined;
-          this.#results(saved);
+          this.results(saved);
         }, 'quiet')),
     );
   }
 
-  async #review(saved: Saved, i: number): Promise<void> {
+  protected async review(saved: Saved, i: number): Promise<void> {
     const screen = this.screen;
     let challenge: Challenge;
     try {
       challenge = await this.loader.challenge(saved.number);
     } catch (error) {
-      if (screen === this.screen) this.problem(error, () => void this.#review(saved, i));
+      if (screen === this.screen) this.problem(error, () => void this.review(saved, i));
       return;
     }
     if (screen !== this.screen) return;
     const decision = challenge.decisions[i]!;
-    const graded = grade(decision, saved.choices[i]!);
-    const board = new Board(() => undefined);
+    const graded = grade(decision, saved.choices[i]!, this.game.scoring);
+    const board = this.dressed(new Board(() => undefined));
     const same = graded.chosen === graded.best;
     const views: [string, Position, Step[]][] = [
       ['Before', decision.position, []],
@@ -314,22 +335,22 @@ export class App extends Daily {
         if (tabs[v]!.getAttribute('aria-pressed') === 'true') board.choose({ actions: new Map(), ...endpoints(steps) });
       });
     };
-    const go = (to: number) => () => void this.#review(saved, to);
+    const go = (to: number) => () => void this.review(saved, to);
     const previous = button('Previous', go(i - 1), 'second');
     const following = button('Next', go(i + 1), 'second');
     previous.disabled = i === 0;
-    following.disabled = i === GAME.decisions - 1;
+    following.disabled = i === this.game.decisions - 1;
     board.set(decision.position, needsTray(decision));
     board.dice(decision.dice);
     this.show(
       'review',
-      h('div', { class: 'head' }, header(GAME.name, `#${saved.number}`), h('div', { class: 'top' }, this.#progress(saved.losses, i))),
+      h('div', { class: 'head' }, header(this.game.name, `#${saved.number}`), h('div', { class: 'top' }, this.progress(saved.losses, i))),
       board.el,
       h('div', { class: 'below' },
         h('div', { class: 'tabs', role: 'group', 'aria-label': 'Show on the board' }, ...tabs),
-        ...this.#verdict(graded, decision.outcomes.length, h('h1', {}, SCORING.marks[graded.mark].label)),
+        ...this.verdict(graded, decision.outcomes.length, h('h1', {}, SCORING.marks[graded.mark].label)),
         h('div', { class: 'pair' }, previous, following),
-        button('Back to your result', () => this.#results(saved, true), 'quiet')),
+        button('Back to your result', () => this.results(saved, true), 'quiet')),
     );
     look(views.length - 1);
   }

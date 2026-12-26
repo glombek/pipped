@@ -1,6 +1,6 @@
 import { MAX_NAME, cleanName } from '../challenges/share.ts';
 import type { Keep } from '../challenges/store.ts';
-import { SCORING, type Mark } from '../core/scoring.ts';
+import { SCORING, type Lines, type Mark } from '../core/scoring.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
 
@@ -68,14 +68,15 @@ export const header = (name: string, detail: string | Node) =>
 
 export const button = (text: string, onclick: () => void, kind = 'main') => h('button', { type: 'button', class: kind, onclick }, text);
 
-export function marksKey(): HTMLElement {
-  const { bestUpTo, smallUpTo, blunderUpTo, marks } = SCORING;
+/** `cost` puts a loss in words. */
+export function marksKey({ bestUpTo, smallUpTo, blunderUpTo }: Lines = SCORING, cost = (loss: number) => `${loss / 1000} points a game`): HTMLElement {
+  const { marks } = SCORING;
   const row = (kind: Mark, detail: string) =>
     h('li', {}, draw.mark(kind), h('div', {}, h('strong', {}, marks[kind].label), h('span', {}, detail)));
   return h('ul', { class: 'key' },
-    row('best', `Or as good as: within ${bestUpTo / 1000} points a game`),
-    row('small', `Costs up to ${smallUpTo / 1000} points a game`),
-    row('blunder', `Costs up to ${blunderUpTo / 1000} points a game`),
+    row('best', `Or as good as: within ${cost(bestUpTo)}`),
+    row('small', `Costs up to ${cost(smallUpTo)}`),
+    row('blunder', `Costs up to ${cost(blunderUpTo)}`),
     row('big', 'Costs more than that'));
 }
 

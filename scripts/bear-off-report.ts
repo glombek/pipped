@@ -4,7 +4,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { RED_BAR, decode } from '../src/core/position.ts';
-import { SCORING, pointsFor } from '../src/core/scoring.ts';
+import { BEAR_OFF_LINES, SCORING, pointsFor, scoringWith, type Lines } from '../src/core/scoring.ts';
 
 /** Equity and win chance in thousandths. */
 interface Move { equity: number; win: number; off: number; shots: number; hits: boolean }
@@ -43,10 +43,6 @@ function picks(moves: Move[], strategy: (m: Move, safest: number) => number[]): 
 }
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 const pct = (n: number, of: number): string => `${Math.round((100 * n) / of)}%`;
-/** Suggested for this game. Every loss is winning chance here, so 100 is five percentage points. */
-const SUGGESTED = { bestUpTo: 20, smallUpTo: 100, blunderUpTo: 250, zeroFrom: 300 };
-type Lines = Record<keyof typeof SUGGESTED, number>;
-const points = ({ bestUpTo, zeroFrom }: Lines) => (loss: number): number => 100 * Math.min(1, Math.max(0, (zeroFrom - loss) / (zeroFrom - bestUpTo)));
 /** Shares of each mark, from best to big blunder. */
 const marks = ({ bestUpTo, smallUpTo, blunderUpTo }: Lines, losses: number[][]): string =>
   [[-1, bestUpTo], [bestUpTo, smallUpTo], [smallUpTo, blunderUpTo], [blunderUpTo, Infinity]]
@@ -56,11 +52,11 @@ function report(decisions: Move[][]): void {
   const n = decisions.length;
   const loss = (d: Move[], m: Move) => d[0]!.equity - m.equity;
   console.log(`${n} decisions, ${mean(decisions.map((d) => d.length)).toFixed(1)} moves each`);
-  console.log('strategy | points now | points as suggested | marks now | marks as suggested | mean loss');
+  console.log('strategy | points by the usual lines | points by its own | marks by the usual lines | marks by its own | mean loss');
   for (const [name, key] of Object.entries(STRATEGIES)) {
     const each = decisions.map((d) => picks(d, key).map((m) => loss(d, m)));
-    const row = [pointsFor, points(SUGGESTED)].map((f) => mean(each.map((l) => mean(l.map(f)))).toFixed(0));
-    console.log(`${name.padEnd(38)} | ${row.join(' | ')} | ${marks(SCORING, each)} | ${marks(SUGGESTED, each)} | ${mean(each.map(mean)).toFixed(0)}`);
+    const row = [pointsFor, scoringWith(BEAR_OFF_LINES).pointsFor].map((f) => mean(each.map((l) => mean(l.map(f)))).toFixed(0));
+    console.log(`${name.padEnd(38)} | ${row.join(' | ')} | ${marks(SCORING, each)} | ${marks(BEAR_OFF_LINES, each)} | ${mean(each.map(mean)).toFixed(0)}`);
   }
   const off = (d: Move[]) => Math.max(...d.map((m) => m.off));
   const safest = (d: Move[]) => Math.min(...d.map((m) => m.shots));
@@ -74,7 +70,7 @@ function report(decisions: Move[][]): void {
     return [...seen].sort((a, b) => b[1] - a[1]).map(([k, c]) => `${k} ${pct(c, n)}`).join(', ');
   };
   console.log(`best moves by checkers off: ${count((m) => `${m.off}`)}; by shots left: ${count((m) => `${m.shots}`)}; hitting: ${count((m) => (m.hits ? 'yes' : 'no'))}`);
-  console.log(`marks if every wrong move were as likely: ${marks(SCORING, decisions.map((d) => d.slice(1).map((m) => loss(d, m))))} now, ${marks(SUGGESTED, decisions.map((d) => d.slice(1).map((m) => loss(d, m))))} as suggested`);
+  console.log(`marks if every wrong move were as likely: ${marks(SCORING, decisions.map((d) => d.slice(1).map((m) => loss(d, m))))} by the usual lines, ${marks(BEAR_OFF_LINES, decisions.map((d) => d.slice(1).map((m) => loss(d, m))))} by its own`);
   const wrong = decisions.flatMap((d) => d.slice(1).map((m) => loss(d, m))).sort((a, b) => a - b);
   const seconds = decisions.filter((d) => d.length > 1).map((d) => loss(d, d[1]!)).sort((a, b) => a - b);
   const at = (xs: number[]) => [0.1, 0.25, 0.5, 0.75, 0.9].map((q) => xs[Math.floor(q * xs.length)]).join(' ');
