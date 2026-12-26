@@ -273,7 +273,7 @@ test('some days the computer is easier or harder', async ({ page }) => {
 
 test('the header leads home from every screen', async ({ page }) => {
   const home = page.getByRole('link', { name: 'Pipped daily backgammon' });
-  for (const path of ['on-a-roll', 'blot', 'preloaded-dice', 'free-play']) {
+  for (const path of ['on-a-roll', 'blot', 'bear-off', 'preloaded-dice', 'free-play']) {
     await page.goto(path);
     for (const open of [undefined, 'How it works', /^All /] as const) {
       if (open && !(await button(page, open).count())) continue;
@@ -284,7 +284,7 @@ test('the header leads home from every screen', async ({ page }) => {
     }
   }
   await home.click();
-  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mini games' })).toBeVisible();
 });
 
 test('quick taps in one place are held back from zooming, but still count', async ({ browser }) => {

@@ -14,7 +14,7 @@ export const challenge = (n: number) =>
 export const puzzle = (n: number) =>
   parseChallenge(JSON.parse(readFileSync(`public/challenges/${BLOT.type}/${n}.json`, 'utf8')), n, BLOT).decisions[0]!;
 export const round = (n: number) =>
-  parseChallenge(JSON.parse(readFileSync(`public/challenges/${BEAR_OFF.folder}/${n}.json`, 'utf8')), n, BEAR_OFF);
+  parseChallenge(JSON.parse(readFileSync(`public/challenges/${BEAR_OFF.type}/${n}.json`, 'utf8')), n, BEAR_OFF);
 
 /** Moves the checkers by tapping the board, a step at a time. */
 export async function enterMove(page: Page, decision: Pick<Decision, 'position' | 'dice'>, position: string): Promise<void> {

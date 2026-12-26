@@ -1,8 +1,7 @@
 import { hittingRolls, bearResults, reasons, summary, threats } from '../challenges/bear-off.ts';
 import type { Grade, Outcome } from '../challenges/challenge.ts';
 import { BEAR_OFF } from '../challenges/games.ts';
-import { linkedNumber } from '../challenges/share.ts';
-import { isFinished, type Saved } from '../challenges/store.ts';
+import type { Saved } from '../challenges/store.ts';
 import { notation } from '../core/notation.ts';
 import { CHECKERS, decode, off, type Position, type Side } from '../core/position.ts';
 import type { Dice } from '../core/rules.ts';
@@ -11,7 +10,7 @@ import type { Board } from './board.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
 import { Mover } from './mover.ts';
-import { brand, button, header, marksKey, percent, tapping } from './shell.ts';
+import { brand, button, marksKey, percent, tapping } from './shell.ts';
 
 const checkersLeft = (position: Position, side: Side): string => {
   const left = CHECKERS - off(position, side);
@@ -24,80 +23,19 @@ const EXAMPLE_DICE: Dice = [5, 4];
 const SAFER = 'Aa..b.b............EED....';
 const RISKIER = 'A...aab............EED....';
 
-/** A trial, played like On a roll, but in rounds to choose from instead of one a day. */
+/** Played like On a roll, but showing the danger each move leaves. */
 export class BearOff extends App {
-  protected override readonly noun = 'round';
-
-  protected override get missing(): string {
-    return 'This round isn’t saved on your device yet. Connect to the internet once and all of them are saved for playing offline.';
-  }
+  protected override readonly slogan = 'Clear your checkers. Don’t get hit.';
 
   constructor(root: HTMLElement, base: string) {
     super(root, base, BEAR_OFF);
   }
 
-  #done(number: number): boolean {
-    const saved = this.store.load(number);
-    return saved !== undefined && isFinished(saved, this.game);
+  protected override art(): SVGSVGElement {
+    return draw.bearArt();
   }
 
-  /** The first round still to finish after this one, going back to the start if need be. */
-  #next(after = 0): number | undefined {
-    const { last } = this.index;
-    return Array.from({ length: last }, (_, i) => ((after + i) % last) + 1).find((n) => !this.#done(n));
-  }
-
-  protected override get current(): number {
-    return this.#next() ?? 1;
-  }
-
-  /** Rounds don't belong to days. */
-  protected override watch(): void {}
-
-  protected override home(number: number): void {
-    if (number >= 1 && number <= this.index.last) return this.enter(number);
-    this.show('message', brand(), h('h1', {}, `There’s no round ${number}`), h('p', {}, `This trial has rounds 1 to ${this.index.last}.`), button('All rounds', () => this.history()));
-  }
-
-  /** Puts the round in the address, so reloading comes back to it. */
-  #choose(number: number): void {
-    this.friend = undefined;
-    if (linkedNumber(location.search) !== number || location.hash) history.replaceState(null, '', `${location.pathname}?c=${number}`);
-    this.home(number);
-  }
-
-  protected override history(): void {
-    const rows = Array.from({ length: this.index.last }, (_, i) => {
-      const status = this.status(i + 1);
-      return h('li', {}, h('button', { type: 'button', class: 'row', onclick: () => this.#choose(i + 1) },
-        h('strong', { class: 'when' }, `Round ${i + 1}`),
-        status instanceof Node ? h('span', {}, 'Done, ', status, ' out of 100') : h('strong', {}, status ? 'Carry on' : 'Play')));
-    });
-    this.show('text', brand(), h('h1', {}, 'All rounds'), h('ol', { class: 'rows' }, ...rows));
-  }
-
-  protected override enter(number: number): void {
-    const saved = this.store.load(number);
-    const friend = this.friend?.number === number ? this.friend.result : undefined;
-    if (saved && isFinished(saved, this.game)) return friend ? this.versus(saved, friend) : this.results(saved);
-    this.show(
-      'start',
-      draw.bearArt(),
-      h('div', { class: 'panel' },
-        h('div', {}, brand(), h('h1', {}, 'Bear off')),
-        h('p', { class: 'lead' }, h('strong', {}, 'Clear your checkers. Don’t get hit.'), h('br'),
-          friend
-            ? `${friend.name || 'A friend'} has challenged you. Play the same five decisions, then see who did better.`
-            : 'Five decisions, one best move each.'),
-        h('p', { class: 'fine' }, `This is a trial of a new game. Its ${this.index.last} rounds, and your results, won’t be kept when it launches.`),
-        h('div', { class: 'actions' },
-          button(`${saved?.losses.length ? 'Carry on with' : 'Play'} round ${number}`, () => void this.load(number)),
-          button('How it works', () => this.#about(number), 'quiet'),
-          button('All rounds', () => this.history(), 'quiet'))),
-    );
-  }
-
-  #about(number: number): void {
+  protected override help(number: number): void {
     const results = bearResults(EXAMPLE, EXAMPLE_DICE);
     const example = (title: string, key: string) => {
       const { position, off: gone, shots } = results.get(key)!;
@@ -168,21 +106,13 @@ export class BearOff extends App {
     return [toggle, grids];
   }
 
+  protected override praise(saved: Saved): HTMLElement | false {
+    const streak = super.praise(saved);
+    return this.game.scoring.isPerfect(saved.losses) ? h('div', {}, h('p', { class: 'streak' }, 'No mistakes'), streak) : streak;
+  }
+
+  /** A perfect round has no screen of its own. */
   protected override results(saved: Saved): void {
-    const { isPerfect, totalScore } = this.game.scoring;
-    const score = totalScore(saved.losses);
-    const next = this.#next(saved.number);
-    this.show(
-      'results',
-      header(this.game.name, `#${saved.number}`),
-      h('div', { class: 'total' }, h('h1', { class: 'score', 'aria-label': `${score} out of 100` }, h('strong', {}, String(score)), h('span', {}, '/100')),
-        isPerfect(saved.losses) && h('p', { class: 'streak' }, 'No mistakes')),
-      this.rows(saved),
-      h('p', { class: 'fine' }, 'Tap a decision to look at it again.'),
-      next === undefined ? h('p', {}, 'That’s every round done. Thanks for trying it.') : button('Next round', () => this.#choose(next)),
-      this.sharing(saved, 'Share result'),
-      button('All rounds', () => this.history(), 'quiet'),
-      button('What the marks mean', () => this.#about(saved.number), 'quiet'),
-    );
+    super.results(saved, true);
   }
 }

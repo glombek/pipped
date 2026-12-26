@@ -1,17 +1,28 @@
 ---
-import { BLOT, FREE_PLAY, PRELOADED_DICE, ON_A_ROLL } from '../challenges/games.ts';
+import { BEAR_OFF, BLOT, FREE_PLAY, PRELOADED_DICE, ON_A_ROLL } from '../challenges/games.ts';
 import Page from '../layouts/Page.astro';
-import { checker, die, gradients } from '../ui/drawings.ts';
+import { checker, die, gradients, warning } from '../ui/drawings.ts';
 const base = import.meta.env.BASE_URL.replace(/\/*$/, '/');
-const daily = [
-  { ...ON_A_ROLL, about: 'Eight decisions, one best move each.', art: checker(-1, 28, 50, 68) + checker(1, 28, 50, 32) },
-  { ...BLOT, about: 'One position. Three tries to find the best move.', art: checker(1, 32, 50, 50) },
-  { ...PRELOADED_DICE, about: 'Regular backgammon, same rolls for everyone.', art: [0, 1, 2].map((i) => checker(-1, 20, 26, 22 + i * 32) + checker(1, 20, 74, 86 - i * 32)).join('') },
-];
-const anytime = [{ ...FREE_PLAY, about: 'Play the computer, or someone next to you.', art: die(5, 40, 8, 30) + die(3, 40, 54, 30) }];
 const sections = [
-  { title: 'Today', games: daily },
-  { title: 'Any time', games: anytime },
+  {
+    title: 'Mini games',
+    about: 'A few minutes each, new every day',
+    kind: 'games minis',
+    games: [
+      { ...ON_A_ROLL, about: 'Eight decisions, one best move each.', art: checker(-1, 28, 50, 68) + checker(1, 28, 50, 32) },
+      { ...BLOT, about: 'One position. Three tries to find the best move.', art: checker(1, 32, 50, 50) },
+      { ...BEAR_OFF, about: 'Clear your checkers. Don’t get hit.', art: checker(1, 23, 72, 74) + checker(1, 23, 72, 32) + checker(-1, 23, 26, 74) + warning(23, 26, 74) },
+    ],
+  },
+  {
+    title: 'Full games',
+    about: 'Backgammon from start to finish',
+    kind: 'games',
+    games: [
+      { ...PRELOADED_DICE, about: 'New rolls every day, same for everyone.', art: [0, 1, 2].map((i) => checker(-1, 20, 26, 22 + i * 28) + checker(1, 20, 74, 78 - i * 28)).join('') },
+      { ...FREE_PLAY, about: 'Play the computer, or someone next to you.', art: die(5, 40, 8, 30) + die(3, 40, 54, 30) },
+    ],
+  },
 ];
 ---
 
@@ -19,10 +30,10 @@ const sections = [
   <Fragment set:html={gradients} />
   <main id="app" data-base={base} data-screen="games">
     <h1><strong>Pipped</strong> daily backgammon</h1>
-    {sections.map(({ title, games }) => (
-      <section>
-        <h2>{title}</h2>
-        <ul class="games">
+    {sections.map(({ title, about, kind, games }) => (
+      <section aria-labelledby={kind.split(' ').at(-1)}>
+        <div class="heading"><h2 id={kind.split(' ').at(-1)}>{title}</h2><p>{about}</p></div>
+        <ul class={kind}>
           {games.map(({ type, name, about, art }) => (
             <li>
               <a href={base + type} data-game={type}>
