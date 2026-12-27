@@ -2,7 +2,7 @@ import type { Decision } from '../challenges/challenge.ts';
 import { notation } from '../core/notation.ts';
 import { OFF, WHITE_BAR, decode, encode, flip, off, pipCount, type Position, type Side } from '../core/position.ts';
 import { Turn, type Dice, type Step } from '../core/rules.ts';
-import { Board, type Choices } from './board.ts';
+import { Board, type Choices, type Trail } from './board.ts';
 import { h } from './dom.ts';
 import { undoIcon } from './drawings.ts';
 
@@ -188,17 +188,16 @@ export class Mover {
   }
 }
 
-/** Where the checkers left and landed, leaving out stops along the way. */
-export function endpoints(steps: readonly Step[]): { ghosts: Place[]; arrivals: Place[] } {
-  const ghosts: Place[] = [];
-  const arrivals: Place[] = [];
-  for (const { from, to } of steps) {
-    const passing = arrivals.indexOf(from);
-    if (passing >= 0) arrivals.splice(passing, 1);
-    else ghosts.push(from);
-    arrivals.push(to === OFF ? 'off' : to);
+/** Where each checker left and landed, leaving out stops along the way. */
+export function endpoints(steps: readonly Step[]): { trails: Trail[] } {
+  const trails: Trail[] = [];
+  for (const step of steps) {
+    const to = step.to === OFF ? 'off' : step.to;
+    const passing = trails.find((t) => t.to === step.from);
+    if (passing) Object.assign(passing, { to, dice: passing.dice + 1 });
+    else trails.push({ from: step.from, to, dice: 1 });
   }
-  return { ghosts, arrivals };
+  return { trails };
 }
 
 /** Room for borne-off checkers, only when someone has some or could during this turn. */

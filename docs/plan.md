@@ -259,11 +259,16 @@ Two games share one table (`src/ui/table.ts`):
 - Preloaded dice works out each roll from its number and the turn, so it needs no files and never runs out. **Never change `src/game/dice.ts` or `src/game/preloaded-dice.ts` in a way that changes those rolls or the level**: it would change games people have already shared. A unit test pins game #1. Someone could work out future rolls from the public code. That's accepted, like the published answers.
 - The computer's choices in Preloaded dice come from the number and turn too, so the same moves always lead to the same game.
 - The opening roll is one die each, rolled again if they tie. The higher starts and plays both.
+- The opening roll shows each side's die in its own half and colour. Then the loser's die slides across and takes the winner's colour (`Board.rollOff`). Only after that do the words say who starts.
 - Every roll is saved before it's shown, so reloading can't change it. The result shows dice counts for both sides and a list of every roll and move.
 
 ### Results
 
 Points decide it (1, 2 for a gammon, 3 for a backgammon), then the pips the loser had left. A shared result says "Won by 34 pips" with one white checker for each point won, or a red one for each point lost.
+
+### Showing a finished move
+
+Everywhere a finished move is marked, a dotted outline shows where each checker left and a glow where it landed, borne off or not. Yellow means it used one die and pink more than one, the same as the targets while choosing a move.
 
 ### Pass to play
 

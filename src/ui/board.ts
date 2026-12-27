@@ -33,6 +33,10 @@ const WIDE_H = 290;
 export const MOVE_MS = 280;
 const TUMBLES = 9;
 const TUMBLE_MS = 65;
+/** How long both opening dice stay put before the winner takes them. */
+const OPENING_MS = 900;
+/** As long as `.opening` takes in the styles. */
+const TAKE_MS = 600;
 
 const svgNS = 'http://www.w3.org/2000/svg';
 /** Pieces and buttons are numbered from White's side. `off` is separate because 0 is Red's bar. */
@@ -52,9 +56,17 @@ export interface Choices {
   targets?: Map<Place, number>;
   /** Which of their checkers can move, when it matters. */
   movable?: Iterable<number> | undefined;
-  ghosts?: Place[];
-  arrivals?: Place[];
+  /** Checkers that have moved, marked where they left and where they landed. */
+  trails?: readonly Trail[];
 }
+export interface Trail {
+  from: Place;
+  to: Place;
+  /** How many the checker used. */
+  dice: number;
+}
+/** Yellow for a checker moved with one die, pink with more, both when choosing a move and once it's made. */
+const colorFor = (dice: number): string => (dice === 1 ? '#ffd84d' : '#ff9ff3');
 
 const described = ({ value, owner, offered }: Cube & { offered?: boolean }): string =>
   offered ? `A double to ${value} is offered.` : `The doubling cube is on ${value}${owner ? `, and only ${owner === 1 ? 'White' : 'Red'} can use it` : ', for either side to use'}.`;
@@ -183,6 +195,38 @@ export class Board {
   async roll(dice: Dice, side: Side = 1): Promise<void> {
     this.dice(dice, undefined, side);
     if (still()) return;
+    if (await this.#tumble((faces, turn) => faces.map((n, j) => this.#die(n, j, side, turn())).join(''))) {
+      this.#tumbling = false;
+      this.#drawDice();
+    }
+  }
+
+  /** One die each, in each side's own half and colour. Then both go to whoever rolled higher, Red's still on the left so they never cross. */
+  async rollOff(dice: Dice, winner: Side): Promise<void> {
+    this.dice(dice, undefined, winner);
+    if (still()) return;
+    const higher = Math.max(...dice);
+    const sides = dice.map((n) => (n === higher ? winner : (-winner as Side)));
+    const own = (n: number, i: number, transform = '') =>
+      `<g class="opening" data-side="${sides[i]}"><g transform="translate(${this.#diceX(sides[i]!)} ${this.#shape.H / 2}) ${transform}">${die(n, 40, -20, -20, winner)}<g class="own">${die(n, 40, -20, -20, sides[i])}</g></g></g>`;
+    const thrown = this.#throw;
+    if (!(await this.#tumble((faces, turn) => faces.map((n, i) => own(n, i, turn())).join('')))) return;
+    this.#dice.innerHTML = dice.map((n, i) => own(n, i)).join('');
+    this.#dice.getBoundingClientRect();
+    await wait(OPENING_MS);
+    if (thrown !== this.#throw) return;
+    [...this.#dice.children].forEach((el, i) => {
+      (el as SVGGElement).style.transform = `translate(${this.#diceX(winner) + 23 * sides[i]! - this.#diceX(sides[i]!)}px, 0)`;
+      el.classList.add('taken');
+    });
+    await wait(TAKE_MS);
+    if (thrown !== this.#throw) return;
+    this.#tumbling = false;
+    this.#drawDice();
+  }
+
+  /** `draw` gets the faces, and a function giving each die its own tilt. False if something else took over the dice. */
+  async #tumble(draw: (faces: number[], turn: () => string) => string): Promise<boolean> {
     const thrown = this.#throw;
     this.#tumbling = true;
     let faces = [0, 0];
@@ -190,12 +234,11 @@ export class Board {
       // Only for show: the real roll is already decided.
       faces = faces.map((last) => 1 + ((last + Math.floor(Math.random() * 5)) % 6));
       const lift = 10 * (1 - i / TUMBLES);
-      this.#dice.innerHTML = faces.map((n, j) => this.#die(n, j, side, `translate(0 ${i % 2 ? -lift : 0}) rotate(${(Math.random() - 0.5) * 50 * (1 - i / TUMBLES)})`)).join('');
+      this.#dice.innerHTML = draw(faces, () => `translate(0 ${i % 2 ? -lift : 0}) rotate(${(Math.random() - 0.5) * 50 * (1 - i / TUMBLES)})`);
       await wait(TUMBLE_MS);
-      if (thrown !== this.#throw) return;
+      if (thrown !== this.#throw) return false;
     }
-    this.#tumbling = false;
-    this.#drawDice();
+    return true;
   }
 
   dice(dice?: Dice, left?: readonly number[], side: Side = 1): void {
@@ -422,7 +465,7 @@ export class Board {
     };
     /** A dot for each die it takes, so it never depends on colour alone. */
     const target = (place: Place, dice: number) => {
-      const color = dice === 1 ? '#ffd84d' : '#ff9ff3';
+      const color = colorFor(dice);
       const [x, y] = this.#at(side, place, count(place), count(place) + 1);
       const blot = this.#all.some((p) => p.side === -side && p.place === place);
       const gap = dice > 2 ? 5.6 : 7;
@@ -437,18 +480,22 @@ export class Board {
       // Not gold, which means chosen.
       for (const m of all(choices.movable)) marks += ring(m, count(m) - 1, count(m), 'fill="none" stroke="#3aa0ff" stroke-width="2.8"');
     }
-    const seen = new Map<Place, number>();
-    for (const g of all(choices.ghosts)) {
-      const n = seen.get(g) ?? 0;
-      seen.set(g, n + 1);
-      marks += ring(g, count(g) + n, count(g) + n + 1, 'fill="none" stroke="#ffd84d" stroke-width="2.2" stroke-dasharray="4 3"');
-    }
-    seen.clear();
-    for (const a of all(choices.arrivals)) {
-      const n = seen.get(a) ?? 0;
-      seen.set(a, n + 1);
-      if (a !== 'off') marks += ring(a, count(a) - 1 - n, count(a), 'fill="none" stroke="#ffd84d" stroke-width="3"');
-    }
+    const trails = (choices.trails ?? []).map(({ from, to, dice }) => ({ from: this.#seen(from), to: this.#seen(to), color: colorFor(dice) }));
+    const { wide } = this.#shape;
+    trails.forEach(({ from, to, color }, i) => {
+      const earlier = trails.slice(0, i);
+      const left = count(from) + earlier.filter((t) => t.from === from).length;
+      marks += ring(from, left, left + 1, `class="left" fill="none" stroke="${color}" stroke-width="2.4" stroke-dasharray="4 3"`);
+      // The last to land is on top.
+      const landed = count(to) - trails.filter((t) => t.to === to).length + earlier.filter((t) => t.to === to).length;
+      const halo = (style: string) => {
+        if (to !== 'off') return ring(to, landed, count(to), style);
+        const [x, y] = this.#at(side, to, landed, count(to));
+        const [w, h] = wide ? [20, 6.8] : [8, 18];
+        return `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="2" ${style}/>`;
+      };
+      marks += halo(`fill="none" stroke="${color}" stroke-opacity=".4" stroke-width="${to === 'off' ? 6 : 9}"`) + halo(`class="landed" fill="none" stroke="${color}" stroke-width="${to === 'off' ? 2.2 : 3}"`);
+    });
     this.#marks.innerHTML = marks;
   }
 

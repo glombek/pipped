@@ -223,11 +223,17 @@ export class Table {
         match.rolls.push(this.#rolls.at(turn));
         this.#save();
       }
-      const dice = match.rolls[turn]!;
       const side = sideAt(match, turn);
+      let dice = match.rolls[turn]!;
+      if (turn === 0) {
+        // Red's die comes from the left, so it stays there. Dice that are turned around count from the right.
+        if (!(this.#opposite && side === -1)) dice = [dice[1], dice[0]];
+        await this.#rollOff(at, dice, side);
+        if (gone()) return false;
+      }
       const person = side === 1 || this.#people;
-      if (turn === 0 && this.#people) news = `White rolled ${dice[0]} and Red ${dice[1]}, so ${named(side, PEOPLE)} starts. `;
-      else if (turn === 0) news = `You rolled ${dice[0]} and the computer ${dice[1]}, so ${side === 1 ? 'you start' : 'it starts'}. `;
+      if (turn === 0 && this.#people) news = `White rolled ${match.rolls[0]![0]} and Red ${match.rolls[0]![1]}, so ${named(side, PEOPLE)} starts. `;
+      else if (turn === 0) news = `You rolled ${match.rolls[0]![0]} and the computer ${match.rolls[0]![1]}, so ${side === 1 ? 'you start' : 'it starts'}. `;
       const seen = side === 1 ? at : flip(at);
       const ways = new Turn(seen, dice).results();
       this.#tray ||= off(at, 1) + off(at, -1) > 0;
@@ -254,6 +260,16 @@ export class Table {
     }
   }
 
+  /** Shows who starts, before anything says so. */
+  async #rollOff(at: Position, dice: Dice, side: Side): Promise<void> {
+    this.#title.textContent = 'Who starts?';
+    this.#offer();
+    this.#still(at, 1);
+    this.#panel.replaceChildren(...this.#mover.controls);
+    this.#mover.say.textContent = '';
+    await this.#mover.board.rollOff(dice, side);
+  }
+
   /** A person's turn. Positions are from their own side, the answer included. */
   #yours(at: Position, dice: Dice, ways: Map<string, Step[]>, opening: string, side: Side): Promise<string> {
     const { board, say } = this.#mover;
@@ -266,7 +282,8 @@ export class Table {
         this.#tray ||= [...ways.values()].some((steps) => steps.some((s) => s.to === OFF));
         const ask = (roll: boolean) => this.#mover.ask({ position: at, dice }, this.#tray, opening.trimEnd().replace(/[^.]$/, '$&.'), undefined, roll);
         if (this.#tutor) this.#answer = this.#tutor.watch({ position: at, dice, side, ways, again: () => ask(false) }, answer);
-        ask(true);
+        // The opening dice have already been rolled.
+        ask(this.#match.ends.length > 0);
         return;
       }
       board.set(side === 1 ? at : flip(at), this.#tray);
@@ -287,7 +304,8 @@ export class Table {
     this.#mover.stop(at);
     say.textContent = '';
     const seen = async () => {
-      await board.roll(dice, -1);
+      if (turn === 0) board.dice(dice, undefined, -1);
+      else await board.roll(dice, -1);
       say.textContent = turn === 0 ? news : `Computer rolled ${said(dice)}.`;
       await wait(turn === 0 ? 2 * PAUSE : PAUSE);
     };

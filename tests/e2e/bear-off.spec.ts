@@ -4,6 +4,9 @@ import { reasons, threats } from '../../src/challenges/bear-off.ts';
 import { grade, type Decision } from '../../src/challenges/challenge.ts';
 import { BEAR_OFF } from '../../src/challenges/games.ts';
 import { dayOf } from '../../src/core/dates.ts';
+import { findPlay } from '../../src/core/rules.ts';
+import { decode } from '../../src/core/position.ts';
+import { endpoints } from '../../src/ui/mover.ts';
 import { LAUNCH_NOON, playMove, round } from '../play.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
@@ -205,6 +208,40 @@ test('Bear off: every day so far works offline after one visit @base', async ({ 
   await playRound(page, 8);
   await expect(heading(page, '100 out of 100')).toBeVisible();
 });
+
+/** First decisions whose best move matches. */
+const firstWhere = (fits: (trails: ReturnType<typeof endpoints>['trails']) => boolean) => {
+  for (let n = 1; n <= last; n++) {
+    const decision = round(n).decisions[0]!;
+    const { position } = decision.outcomes[0]!;
+    const { trails } = endpoints(findPlay(decision.position, decision.dice, decode(position))!);
+    if (fits(trails)) return { n, decision, position, trails };
+  }
+  throw new Error('No such round');
+};
+for (const [name, example] of [
+  ['one die each', firstWhere((t) => t.length === 2 && t.every((x) => x.dice === 1) && t.some((x) => x.to === 'off'))],
+  ['two dice', firstWhere((t) => t.some((x) => x.dice > 1))],
+] as const) {
+  for (const [shape, width, height] of [['upright', 390, 720], ['sideways', 844, 390]] as const) {
+    test(`Bear off: moved checkers are marked at both ends, ${name}, ${shape}`, async ({ page }) => {
+      const { n, decision, position, trails } = example;
+      await page.setViewportSize({ width, height });
+      await openOn(page, n);
+      await page.goto('bear-off');
+      await button(page, `Play challenge #${n}`).click();
+      await playMove(page, decision, position);
+      const colors = trails.map(({ dice }) => (dice === 1 ? '#ffd84d' : '#ff9ff3'));
+      for (const end of ['left', 'landed']) {
+        const marks = page.locator(`.surface .${end}`);
+        await expect(marks).toHaveCount(trails.length);
+        expect(await marks.evaluateAll((all) => all.map((el) => el.getAttribute('stroke')))).toEqual(colors);
+      }
+      await expect(page.locator('.surface rect.landed')).toHaveCount(trails.filter(({ to }) => to === 'off').length);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${shape}.png` });
+    });
+  }
+}
 
 for (const [name, width, height] of [['small', 360, 640], ['tall', 390, 844], ['sideways', 844, 390]] as const) {
   test(`Bear off: fits a ${name} screen @base`, async ({ page }) => {

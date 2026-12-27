@@ -101,6 +101,9 @@ a.second { color: inherit; }
 .surface text { font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--mint); }
 .checker { transition: transform .28s cubic-bezier(.3, .7, .3, 1); }
 .jump .checker { transition: none; }
+.opening { transition: transform .6s cubic-bezier(.4, 0, .2, 1); }
+.opening .own { transition: opacity .6s; }
+.opening.taken .own { opacity: 0; }
 .surface text.double { font-size: 13px; fill: var(--cream); stroke: var(--ground); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
 .surface text.times { font-size: 15px; font-weight: 800; fill: var(--deep); }
 .surface text.cube, .mark text.cube { fill: #3a2c00; font-weight: 800; text-anchor: middle; }

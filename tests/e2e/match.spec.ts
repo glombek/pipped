@@ -166,3 +166,44 @@ for (const [width, height] of [[320, 568], [360, 640], [667, 320]] as const) {
     await fits(page);
   });
 }
+
+for (const [who, opponent, opposite] of [['you', 'computer', false], ['White', 'pass', false], ['Red', 'pass', true]] as const) {
+  test(`the opening dice start in each half, then go to whoever won: ${who}${opposite ? ', sitting opposite' : ''}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('free-play');
+    const pass = opponent === 'pass';
+    const rolls = [who === 'Red' ? [2, 5] : [5, 2]];
+    await page.evaluate(([key, match, seats, who]) => {
+      localStorage.setItem(key!, match!);
+      localStorage.setItem('pipped:free-play:seats', seats!);
+      localStorage.setItem('pipped:free-play:opponent', who!);
+    }, [`pipped:free-play:${pass ? 'pass:' : ''}current`, JSON.stringify({ schema: 1, ...(!pass && { level: 'easy' }), startedOn: '2026-12-24', rolls, ends: [] }), opposite ? 'opposite' : 'side', opponent]);
+    await page.reload();
+    await page.getByRole('button', { name: /^Carry on with your (Easy )?game$/ }).click();
+    const board = (await page.locator('.surface').boundingBox())!;
+    const middle = board.x + board.width / 2;
+    // All in one go, as the dice are drawn afresh while they tumble.
+    const at = (side: number) => page.evaluate((s) => {
+      const { x, width } = document.querySelector(`.opening[data-side="${s}"]`)!.getBoundingClientRect();
+      return x + width / 2;
+    }, side);
+    await expect(page.getByRole('heading', { name: 'Who starts?' })).toBeVisible();
+    expect(await at(1)).toBeGreaterThan(middle);
+    expect(await at(-1)).toBeLessThan(middle);
+    const shot = async (i: number) => process.env.SHOTS && (await page.locator('.surface').screenshot({ path: `${process.env.SHOTS}/roll-${who}-${i}.png` }));
+    await page.waitForTimeout(800);
+    await shot(1);
+    await expect(page.locator('.opening.taken')).toHaveCount(2);
+    await page.waitForTimeout(250);
+    await shot(2);
+    // What's on each die, from the left.
+    const faces = () => page.evaluate(() => [...document.querySelectorAll('.surface svg > g:last-child > g')]
+      .map((g) => ({ x: g.getBoundingClientRect().x, spots: (g.querySelector('.own') ?? g).querySelectorAll('circle').length }))
+      .sort((a, b) => a.x - b.x).map(({ spots }) => spots));
+    expect(await faces()).toEqual([rolls[0]![1], rolls[0]![0]]);
+    await expect(page.getByText(pass ? `White rolled ${rolls[0]![0]} and Red ${rolls[0]![1]}, so ${who} starts.` : 'You rolled 5 and the computer 2, so you start.')).toBeVisible();
+    await expect(page.locator('.opening')).toHaveCount(0);
+    expect(await faces()).toEqual([rolls[0]![1], rolls[0]![0]]);
+    await shot(3);
+  });
+}
