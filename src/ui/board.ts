@@ -297,7 +297,6 @@ export class Board {
   /** Setting a new position part way through ends it there. With `marked`, each checker is marked as it sets off, as `last` does. */
   async play(steps: readonly Step[], side: Side = 1, marked = false): Promise<void> {
     this.last([], side);
-    const { trails } = endpoints(steps);
     const pieces = this.#all;
     const seen = (at: number) => (side === 1 ? at : 25 - at);
     for (const [i, step] of steps.entries()) {
@@ -306,8 +305,8 @@ export class Board {
       if (step.hit) this.#shift(-side as Side, to, side === 1 ? 0 : WHITE_BAR);
       this.#shift(side, from, to);
       this.#layout();
-      // In its final colour from the start, even if it has further to go.
-      if (marked) this.last(endpoints(steps.slice(0, i + 1)).trails.map((t, j) => ({ ...t, dice: trails[j]!.dice })), side);
+      // Yellow, then pink if the same checker goes on with another die.
+      if (marked) this.last(endpoints(steps.slice(0, i + 1)).trails, side);
       this.#describe();
       await wait(MOVE_MS + 60);
       if (pieces !== this.#all) return;
@@ -518,29 +517,30 @@ export class Board {
       // Not gold, which means chosen.
       for (const m of all(choices.movable)) marks += ring(m, count(m) - 1, count(m), 'fill="none" stroke="#3aa0ff" stroke-width="2.8"');
     }
+    for (const { el } of this.#all) el.querySelector('.halo')?.remove();
     marks += this.#trails((choices.trails ?? []).map((t) => ({ ...t, from: this.#seen(t.from), to: this.#seen(t.to) })), side);
     if (this.#last) marks += this.#trails(this.#last.trails, this.#last.side);
     this.#marks.innerHTML = marks;
   }
 
-  /** A dotted outline where each checker left, and a glow where it landed. Numbered from White's side. */
+  /** A dotted outline where each checker left. The checker itself gets a glow, which goes wherever it does. Numbered from White's side. */
   #trails(trails: readonly Trail[], side: Side): string {
     const { R, wide } = this.#shape;
-    const count = (place: Place) => this.#all.filter((p) => p.side === side && p.place === place).length;
+    const at = (place: Place) => this.#all.filter((p) => p.side === side && p.place === place);
     return trails.map(({ from, to, dice }, i) => {
       const color = colorFor(dice);
       const earlier = trails.slice(0, i);
-      const left = count(from) + earlier.filter((t) => t.from === from).length;
-      const [fx, fy] = this.#at(side, from, left, left + 1);
+      const left = at(from).length + earlier.filter((t) => t.from === from).length;
+      const [x, y] = this.#at(side, from, left, left + 1);
       // The last to land is on top.
-      const landed = count(to) - trails.filter((t) => t.to === to).length + earlier.filter((t) => t.to === to).length;
-      const [x, y] = this.#at(side, to, landed, count(to));
+      const there = at(to);
+      const piece = there[there.length - trails.filter((t) => t.to === to).length + earlier.filter((t) => t.to === to).length];
       const [w, h] = wide ? [20, 6.8] : [8, 18];
       const off = to === 'off';
       const halo = (style: string) =>
-        off ? `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="2" fill="none" stroke="${color}" ${style}/>` : `<circle cx="${x}" cy="${y}" r="${R}" fill="none" stroke="${color}" ${style}/>`;
-      return `<circle class="left" cx="${fx}" cy="${fy}" r="${R}" fill="none" stroke="${color}" stroke-width="2.4" stroke-dasharray="4 3"/>` +
-        halo(`stroke-opacity=".4" stroke-width="${off ? 6 : 9}"`) + halo(`class="landed" stroke-width="${off ? 2.2 : 3}"`);
+        off ? `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="2" fill="none" stroke="${color}" ${style}/>` : `<circle r="${R}" fill="none" stroke="${color}" ${style}/>`;
+      piece?.el.insertAdjacentHTML('beforeend', `<g class="halo">${halo(`stroke-opacity=".4" stroke-width="${off ? 6 : 9}"`)}${halo(`class="landed" stroke-width="${off ? 2.2 : 3}"`)}</g>`);
+      return `<circle class="left" cx="${x}" cy="${y}" r="${R}" fill="none" stroke="${color}" stroke-width="2.4" stroke-dasharray="4 3"/>`;
     }).join('');
   }
 

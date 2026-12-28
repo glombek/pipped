@@ -270,7 +270,7 @@ Points decide it (1, 2 for a gammon, 3 for a backgammon), then the pips the lose
 
 Everywhere a finished move is marked, a dotted outline shows where each checker left and a glow where it landed, borne off or not. Yellow means it used one die and pink more than one, the same as the targets while choosing a move.
 
-The opponent's latest move, the computer's or the other person's, is marked the same way (`Board.last`). The computer's marks appear as each checker sets off, and the other person's once they confirm. They stay until the next tap anywhere, such as Roll or choosing a checker.
+The opponent's latest move, the computer's or the other person's, is marked the same way (`Board.last`). The computer's marks appear as each checker sets off, with the glow travelling along and turning from yellow to pink if it goes on with another die, and the other person's once they confirm. They stay until the next tap anywhere, such as Roll or choosing a checker.
 
 ### Pass to play
 

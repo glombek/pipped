@@ -57,9 +57,14 @@ test('the computer’s move stays marked until the next tap', async ({ page }) =
   await button(page, 'Play challenge #1').click();
   const [first] = challenge(1).decisions;
   await playMove(page, first!, first!.outcomes[0]!.position);
-  await button(page, 'Carry on').click();
-  await expect(page.getByText(/^Computer played /)).toBeVisible();
   const { trails } = endpoints(first!.reply!.steps);
+  expect(trails.map(({ dice }) => dice)).toEqual([2]);
+  await button(page, 'Carry on').click();
+  // Yellow for the first die, then pink as the same checker goes on.
+  for (const color of ['#ffd84d', '#ff9ff3']) {
+    await page.waitForFunction((c) => ['.left', '.checker .landed'].every((end) => document.querySelector(`.surface ${end}`)?.getAttribute('stroke') === c), color);
+  }
+  await expect(page.getByText(/^Computer played /)).toBeVisible();
   for (const end of ['left', 'landed']) await expect(page.locator(`.surface .${end}`)).toHaveCount(trails.length);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/last-daily.png` });
   await page.locator('.place:enabled').first().click();

@@ -231,11 +231,11 @@ for (const [name, example] of [
       await page.goto('bear-off');
       await button(page, `Play challenge #${n}`).click();
       await playMove(page, decision, position);
-      const colors = trails.map(({ dice }) => (dice === 1 ? '#ffd84d' : '#ff9ff3'));
+      const colors = trails.map(({ dice }) => (dice === 1 ? '#ffd84d' : '#ff9ff3')).sort();
       for (const end of ['left', 'landed']) {
         const marks = page.locator(`.surface .${end}`);
         await expect(marks).toHaveCount(trails.length);
-        expect(await marks.evaluateAll((all) => all.map((el) => el.getAttribute('stroke')))).toEqual(colors);
+        expect(await marks.evaluateAll((all) => all.map((el) => el.getAttribute('stroke')).sort())).toEqual(colors);
       }
       await expect(page.locator('.surface rect.landed')).toHaveCount(trails.filter(({ to }) => to === 'off').length);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${shape}.png` });

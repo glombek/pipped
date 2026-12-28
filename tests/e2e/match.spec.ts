@@ -217,7 +217,8 @@ test('the computer’s move stays marked while you roll, until the next tap', as
   // From the moment the first checker sets off, before anything says what was played.
   const first = await page.waitForFunction(() => {
     const landed = document.querySelector('.surface .landed');
-    return landed && { left: document.querySelectorAll('.surface .left').length, words: document.querySelector('.say')!.textContent };
+    // On its way: the glow goes with the checker.
+    return landed?.closest('.checker') && { left: document.querySelectorAll('.surface .left').length, words: document.querySelector('.say')!.textContent };
   }, undefined, { timeout: 15_000 });
   if (process.env.SHOTS) await page.locator('.surface').screenshot({ path: `${process.env.SHOTS}/mid.png` });
   expect(await first.jsonValue()).toEqual({ left: 1, words: 'You rolled 2 and the computer 5, so it starts. ' });
