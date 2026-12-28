@@ -254,14 +254,17 @@ export class Board {
   }
 
   choose(choices: Choices): void {
-    const hadFocus = this.el.contains(document.activeElement);
+    const focused = document.activeElement;
+    const hadFocus = this.el.contains(focused);
     this.#choices = choices;
     this.#drawMarks();
     this.#describe();
     for (const [place, button] of this.#buttons) button.disabled = !choices.actions.has(this.#button(place));
     for (const [place, tick] of this.#ticks) tick.disabled = !choices.actions.has(this.#button(place));
-    // Keyboard and screen reader players go straight from a chosen checker to where it can move.
-    const next = [...(choices.targets?.keys() ?? [])][0] ?? [...choices.actions.keys()][0];
+    // Keyboard and screen reader players go straight from a chosen checker to where it can move. Otherwise they stay put if they can.
+    const target = [...(choices.targets?.keys() ?? [])][0];
+    const lost = ![...this.#buttons.values()].some((b) => b === focused && !b.disabled);
+    const next = target ?? (lost ? [...choices.actions.keys()][0] : undefined);
     if (hadFocus && next !== undefined) this.#buttons.get(this.#button(next))?.focus({ preventScroll: true });
   }
 

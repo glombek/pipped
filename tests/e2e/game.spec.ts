@@ -257,6 +257,21 @@ test('on an iPhone, the finger lands on a real switch', async ({ page }) => {
   await expect(page.locator('[data-place="13"]')).toHaveAccessibleName(/Selected$/);
 });
 
+test('the keyboard stays where it was put while a checker slides back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await turnAt(page, START, [6, 4]);
+  await page.locator('[data-place="24"]').click();
+  await page.locator('[data-place="14"]').click();
+  await expect(button(page, 'Confirm move')).toBeEnabled();
+  await button(page, 'Undo').click();
+  await page.locator('[data-place="13"]').focus();
+  // The blue rings come back when the slide ends.
+  await expect(page.locator('.surface circle[stroke="#3aa0ff"]').first()).toBeAttached();
+  await expect(page.locator('[data-place="13"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-place="13"]')).toHaveAccessibleName(/Selected$/);
+});
+
 test('some days the computer is easier or harder', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   for (const [day, number, level] of [['2026-12-24', 1, 'Medium'], ['2026-12-29', 6, 'Easy'], ['2027-01-10', 18, 'Hard']] as const) {
