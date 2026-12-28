@@ -6,7 +6,7 @@ import { BEAR_OFF } from '../../src/challenges/games.ts';
 import { dayOf } from '../../src/core/dates.ts';
 import { findPlay } from '../../src/core/rules.ts';
 import { decode } from '../../src/core/position.ts';
-import { endpoints } from '../../src/ui/mover.ts';
+import { endpoints } from '../../src/ui/board.ts';
 import { LAUNCH_NOON, playMove, round } from '../play.ts';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });

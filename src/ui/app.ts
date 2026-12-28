@@ -8,10 +8,10 @@ import { notation } from '../core/notation.ts';
 import { decode, type Position } from '../core/position.ts';
 import type { Step } from '../core/rules.ts';
 import { SCORING } from '../core/scoring.ts';
-import { Board } from './board.ts';
+import { Board, endpoints } from './board.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
-import { Mover, endpoints, needsTray } from './mover.ts';
+import { Mover, needsTray } from './mover.ts';
 import { Daily, capital } from './daily.ts';
 import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping, winBar } from './shell.ts';
 
@@ -205,9 +205,7 @@ export class App extends Daily {
       title.textContent = `Computer rolls ${dice.join('-')}`;
       await wait(700);
       if (gone()) return;
-      await board.play(steps, -1);
-      if (gone()) return;
-      board.last(endpoints(steps).trails, -1);
+      await board.play(steps, -1, true);
       await wait(350);
       if (gone()) return;
       const following = challenge.decisions[number + 1]!;

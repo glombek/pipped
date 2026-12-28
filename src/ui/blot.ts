@@ -8,11 +8,11 @@ import { localDay } from '../core/dates.ts';
 import { notation } from '../core/notation.ts';
 import { decode } from '../core/position.ts';
 import { SCORING, markFor } from '../core/scoring.ts';
-import { Board } from './board.ts';
+import { Board, endpoints } from './board.ts';
 import { Daily } from './daily.ts';
 import { h, wait } from './dom.ts';
 import * as draw from './drawings.ts';
-import { Mover, endpoints, needsTray } from './mover.ts';
+import { Mover, needsTray } from './mover.ts';
 import { brand, button, deviceStorage, header, marksKey, percent, sharing, tapping } from './shell.ts';
 
 const WORDS = ['No', 'One', 'Two', 'Three'];

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { endpoints } from '../../src/ui/mover.ts';
+import { endpoints } from '../../src/ui/board.ts';
 import { LAUNCH_NOON, challenge, playAll, playMove } from '../play.ts';
 
 const at = (page: Page, time = LAUNCH_NOON) => page.clock.install({ time: new Date(time) });

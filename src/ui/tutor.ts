@@ -8,7 +8,8 @@ import { cost, weigh, type Verdict, type Way } from '../engine/tutor.ts';
 import type { Tip } from './cube.ts';
 import { h } from './dom.ts';
 import * as draw from './drawings.ts';
-import { endpoints, type Mover } from './mover.ts';
+import { endpoints } from './board.ts';
+import type { Mover } from './mover.ts';
 import { button, percent, winBar } from './shell.ts';
 
 interface News {

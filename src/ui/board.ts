@@ -71,6 +71,18 @@ const colorFor = (dice: number): string => (dice === 1 ? '#ffd84d' : '#ff9ff3');
 const described = ({ value, owner, offered }: Cube & { offered?: boolean }): string =>
   offered ? `A double to ${value} is offered.` : `The doubling cube is on ${value}${owner ? `, and only ${owner === 1 ? 'White' : 'Red'} can use it` : ', for either side to use'}.`;
 
+/** Where each checker left and landed, leaving out stops along the way. */
+export function endpoints(steps: readonly Step[]): { trails: Trail[] } {
+  const trails: Trail[] = [];
+  for (const step of steps) {
+    const to = step.to === OFF ? 'off' : step.to;
+    const passing = trails.find((t) => t.to === step.from);
+    if (passing) Object.assign(passing, { to, dice: passing.dice + 1 });
+    else trails.push({ from: step.from, to, dice: 1 });
+  }
+  return { trails };
+}
+
 /** Draws a position and moves checkers. Knows nothing about rules or challenges. */
 export class Board {
   readonly el: HTMLElement;
@@ -282,17 +294,20 @@ export class Board {
     document.addEventListener('keydown', ({ key }) => (key === 'Enter' || key === ' ') && clear(), { signal, capture: true });
   }
 
-  /** Setting a new position part way through ends it there. */
-  async play(steps: readonly Step[], side: Side = 1): Promise<void> {
+  /** Setting a new position part way through ends it there. With `marked`, each checker is marked as it sets off, as `last` does. */
+  async play(steps: readonly Step[], side: Side = 1, marked = false): Promise<void> {
     this.last([], side);
+    const { trails } = endpoints(steps);
     const pieces = this.#all;
     const seen = (at: number) => (side === 1 ? at : 25 - at);
-    for (const step of steps) {
+    for (const [i, step] of steps.entries()) {
       const from = seen(step.from);
       const to: Place = step.to === OFF ? 'off' : seen(step.to);
       if (step.hit) this.#shift(-side as Side, to, side === 1 ? 0 : WHITE_BAR);
       this.#shift(side, from, to);
       this.#layout();
+      // In its final colour from the start, even if it has further to go.
+      if (marked) this.last(endpoints(steps.slice(0, i + 1)).trails.map((t, j) => ({ ...t, dice: trails[j]!.dice })), side);
       this.#describe();
       await wait(MOVE_MS + 60);
       if (pieces !== this.#all) return;

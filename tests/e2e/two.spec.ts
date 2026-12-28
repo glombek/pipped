@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { decode, encode, flip, off } from '../../src/core/position.ts';
 import { Turn, findPlay } from '../../src/core/rules.ts';
 import { START, outcome, position, sideAt, type Match } from '../../src/game/match.ts';
-import { endpoints } from '../../src/ui/mover.ts';
+import { endpoints } from '../../src/ui/board.ts';
 import { LAUNCH_NOON, ROOT } from '../play.ts';
 
 const KEY = 'pipped:free-play:pass:current';

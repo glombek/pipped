@@ -6,10 +6,10 @@ import { decide, type Advice, type Answering, type Doubling } from '../engine/cu
 import { crawford, cubeOf, justTaken, mayDouble, offered, stakeOf } from '../game/cube.ts';
 import type { Rolls } from '../game/dice.ts';
 import { START, countDice, position, result, sideAt, type Match, type Outcome } from '../game/match.ts';
-import { Board } from './board.ts';
+import { Board, endpoints } from './board.ts';
 import { answeringTip, doublingTip, objection, points } from './cube.ts';
 import { h, wait } from './dom.ts';
-import { Mover, endpoints } from './mover.ts';
+import { Mover } from './mover.ts';
 import { button, header } from './shell.ts';
 import { Tutor } from './tutor.ts';
 
@@ -251,9 +251,8 @@ export class Table {
       } else {
         const steps = await this.#theirs(at, dice, ways, news, turn);
         if (gone()) return false;
-        if (steps.length) await this.#mover.board.play(steps, -1);
+        if (steps.length) await this.#mover.board.play(steps, -1, true);
         if (gone()) return false;
-        this.#mover.board.last(endpoints(steps).trails, -1);
         end = encode(steps.length ? flip(decode([...ways].find(([, way]) => way === steps)![0])) : at);
         news = steps.length ? `Computer played ${notation(steps)}. ` : `Computer rolled ${said(dice)} but couldn’t move. `;
       }

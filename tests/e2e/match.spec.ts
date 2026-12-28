@@ -214,7 +214,13 @@ test('the computer’s move stays marked while you roll, until the next tap', as
   await page.evaluate(([k, m]) => localStorage.setItem(k!, m!), [FREE, JSON.stringify({ schema: 1, level: 'easy', startedOn: '2026-12-24', rolls: [[2, 5]], ends: [] })]);
   await page.reload();
   await button(page, 'Carry on with your Easy game').click();
-  await expect(page.locator('.surface .landed').first()).toBeVisible({ timeout: 15_000 });
+  // From the moment the first checker sets off, before anything says what was played.
+  const first = await page.waitForFunction(() => {
+    const landed = document.querySelector('.surface .landed');
+    return landed && { left: document.querySelectorAll('.surface .left').length, words: document.querySelector('.say')!.textContent };
+  }, undefined, { timeout: 15_000 });
+  if (process.env.SHOTS) await page.locator('.surface').screenshot({ path: `${process.env.SHOTS}/mid.png` });
+  expect(await first.jsonValue()).toEqual({ left: 1, words: 'You rolled 2 and the computer 5, so it starts. ' });
   await expect(page.getByText(/^Computer played .* You rolled/)).toBeVisible();
   await expect(page.locator('.place:enabled').first()).toBeEnabled();
   const marked = await page.locator('.surface .landed').count();
