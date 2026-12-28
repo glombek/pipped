@@ -96,6 +96,10 @@ export class Board {
   /** Whether they sit at the far side, reading the numbers from there. */
   #turned = false;
   #choices: Choices = { actions: new Map() };
+  /** The latest move, numbered from White's side. It outlasts any change of choices. */
+  #last: { trails: readonly Trail[]; side: Side } | undefined;
+  /** Stops waiting for a tap to clear it. */
+  #untilTap: AbortController | undefined;
   /** Changes with every roll, so an earlier one stops tumbling. */
   #throw = 0;
   #tumbling = false;
@@ -261,8 +265,23 @@ export class Board {
     if (hadFocus && next !== undefined) this.#buttons.get(this.#button(next))?.focus({ preventScroll: true });
   }
 
+  /** Marks a move just made, whoever's turn is next. It goes at the next tap anywhere or the next move, or only with a move if `keep`. */
+  last(trails: readonly Trail[], side: Side, keep = false): void {
+    this.#untilTap?.abort();
+    const seen = (place: Place): Place => (place === 'off' || side === 1 ? place : 25 - place);
+    this.#last = trails.length ? { trails: trails.map((t) => ({ ...t, from: seen(t.from), to: seen(t.to) })), side } : undefined;
+    this.#drawMarks();
+    if (!this.#last || keep) return;
+    this.#untilTap = new AbortController();
+    const { signal } = this.#untilTap;
+    const clear = () => this.last([], side);
+    document.addEventListener('pointerdown', clear, { signal, capture: true });
+    document.addEventListener('keydown', ({ key }) => (key === 'Enter' || key === ' ') && clear(), { signal, capture: true });
+  }
+
   /** Setting a new position part way through ends it there. */
   async play(steps: readonly Step[], side: Side = 1): Promise<void> {
+    this.last([], side);
     const pieces = this.#all;
     const seen = (at: number) => (side === 1 ? at : 25 - at);
     for (const step of steps) {
@@ -279,6 +298,7 @@ export class Board {
 
   /** Slides whichever checkers differ to where they belong. */
   async morph(position: Position): Promise<void> {
+    this.last([], 1);
     let moved = false;
     for (const side of [1, -1] as const) {
       const wanted = (place: Place) => (place === 'off' ? off(position, side) : Math.max(0, position[place]! * side));
@@ -480,23 +500,30 @@ export class Board {
       // Not gold, which means chosen.
       for (const m of all(choices.movable)) marks += ring(m, count(m) - 1, count(m), 'fill="none" stroke="#3aa0ff" stroke-width="2.8"');
     }
-    const trails = (choices.trails ?? []).map(({ from, to, dice }) => ({ from: this.#seen(from), to: this.#seen(to), color: colorFor(dice) }));
-    const { wide } = this.#shape;
-    trails.forEach(({ from, to, color }, i) => {
+    marks += this.#trails((choices.trails ?? []).map((t) => ({ ...t, from: this.#seen(t.from), to: this.#seen(t.to) })), side);
+    if (this.#last) marks += this.#trails(this.#last.trails, this.#last.side);
+    this.#marks.innerHTML = marks;
+  }
+
+  /** A dotted outline where each checker left, and a glow where it landed. Numbered from White's side. */
+  #trails(trails: readonly Trail[], side: Side): string {
+    const { R, wide } = this.#shape;
+    const count = (place: Place) => this.#all.filter((p) => p.side === side && p.place === place).length;
+    return trails.map(({ from, to, dice }, i) => {
+      const color = colorFor(dice);
       const earlier = trails.slice(0, i);
       const left = count(from) + earlier.filter((t) => t.from === from).length;
-      marks += ring(from, left, left + 1, `class="left" fill="none" stroke="${color}" stroke-width="2.4" stroke-dasharray="4 3"`);
+      const [fx, fy] = this.#at(side, from, left, left + 1);
       // The last to land is on top.
       const landed = count(to) - trails.filter((t) => t.to === to).length + earlier.filter((t) => t.to === to).length;
-      const halo = (style: string) => {
-        if (to !== 'off') return ring(to, landed, count(to), style);
-        const [x, y] = this.#at(side, to, landed, count(to));
-        const [w, h] = wide ? [20, 6.8] : [8, 18];
-        return `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="2" ${style}/>`;
-      };
-      marks += halo(`fill="none" stroke="${color}" stroke-opacity=".4" stroke-width="${to === 'off' ? 6 : 9}"`) + halo(`class="landed" fill="none" stroke="${color}" stroke-width="${to === 'off' ? 2.2 : 3}"`);
-    });
-    this.#marks.innerHTML = marks;
+      const [x, y] = this.#at(side, to, landed, count(to));
+      const [w, h] = wide ? [20, 6.8] : [8, 18];
+      const off = to === 'off';
+      const halo = (style: string) =>
+        off ? `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="2" fill="none" stroke="${color}" ${style}/>` : `<circle cx="${x}" cy="${y}" r="${R}" fill="none" stroke="${color}" ${style}/>`;
+      return `<circle class="left" cx="${fx}" cy="${fy}" r="${R}" fill="none" stroke="${color}" stroke-width="2.4" stroke-dasharray="4 3"/>` +
+        halo(`stroke-opacity=".4" stroke-width="${off ? 6 : 9}"`) + halo(`class="landed" stroke-width="${off ? 2.2 : 3}"`);
+    }).join('');
   }
 
   #describe(): void {

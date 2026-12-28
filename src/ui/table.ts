@@ -244,13 +244,16 @@ export class Table {
       let end: string;
       if (person) {
         end = await this.#yours(seen, dice, ways, news + (turn === 0 ? '' : `${this.#people ? named(side, PEOPLE) : 'You'} rolled ${said(dice)}`), side);
-        if (side === -1) end = encode(flip(decode(end)));
         if (gone()) return false;
+        // The next person sees what was played until they roll. The computer needs no telling.
+        if (this.#people) this.#mover.board.last(endpoints(ways.get(end)!).trails, side);
+        if (side === -1) end = encode(flip(decode(end)));
       } else {
         const steps = await this.#theirs(at, dice, ways, news, turn);
         if (gone()) return false;
         if (steps.length) await this.#mover.board.play(steps, -1);
         if (gone()) return false;
+        this.#mover.board.last(endpoints(steps).trails, -1);
         end = encode(steps.length ? flip(decode([...ways].find(([, way]) => way === steps)![0])) : at);
         news = steps.length ? `Computer played ${notation(steps)}. ` : `Computer rolled ${said(dice)} but couldn’t move. `;
       }
@@ -334,7 +337,7 @@ export function finished(match: Match, names = YOU_AND_COMPUTER): { board: HTMLE
   board.set(position(match), true);
   board.dice(match.rolls[turn], undefined, side);
   if (match.cube && !crawford(match)) board.cube(cubeOf(match));
-  if (person) board.choose({ actions: new Map(), ...endpoints(last) });
+  board.last(endpoints(last).trails, side, true);
 
   const [you, them] = [countDice(match, 1), countDice(match, -1)];
   const row = (label: string, a: string | number, b: string | number) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', {}, String(a)), h('td', {}, String(b)));

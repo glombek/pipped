@@ -206,6 +206,8 @@ export class App extends Daily {
       await wait(700);
       if (gone()) return;
       await board.play(steps, -1);
+      if (gone()) return;
+      board.last(endpoints(steps).trails, -1);
       await wait(350);
       if (gone()) return;
       const following = challenge.decisions[number + 1]!;

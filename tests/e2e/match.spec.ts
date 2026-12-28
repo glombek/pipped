@@ -207,3 +207,20 @@ for (const [who, opponent, opposite] of [['you', 'computer', false], ['White', '
     await shot(3);
   });
 }
+
+test('the computer’s move stays marked while you roll, until the next tap', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('free-play');
+  await page.evaluate(([k, m]) => localStorage.setItem(k!, m!), [FREE, JSON.stringify({ schema: 1, level: 'easy', startedOn: '2026-12-24', rolls: [[2, 5]], ends: [] })]);
+  await page.reload();
+  await button(page, 'Carry on with your Easy game').click();
+  await expect(page.locator('.surface .landed').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/^Computer played .* You rolled/)).toBeVisible();
+  await expect(page.locator('.place:enabled').first()).toBeEnabled();
+  const marked = await page.locator('.surface .landed').count();
+  expect(marked).toBeGreaterThan(0);
+  await expect(page.locator('.surface .left')).toHaveCount(marked);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/last-free.png` });
+  await page.locator('.place:enabled').first().click();
+  await expect(page.locator('.surface .landed')).toHaveCount(0);
+});

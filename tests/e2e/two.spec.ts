@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { decode, encode, flip, off } from '../../src/core/position.ts';
 import { Turn, findPlay } from '../../src/core/rules.ts';
 import { START, outcome, position, sideAt, type Match } from '../../src/game/match.ts';
+import { endpoints } from '../../src/ui/mover.ts';
 import { LAUNCH_NOON, ROOT } from '../play.ts';
 
 const KEY = 'pipped:free-play:pass:current';
@@ -119,6 +120,22 @@ test('Red hits, takes it back, and counts from their own side', async ({ page })
   expect(decode(ends[1]!)[25]).toBe(1);
   await expect(page.locator('.surface text').first()).toHaveText('1');
 });
+
+for (const [who, next] of [['White', 'Red'], ['Red', 'White']] as const) {
+  test(`${who}’s move stays marked until ${next} rolls`, async ({ page }) => {
+    await open(page, START, who, [6, 1], 'opposite');
+    await enter(page);
+    await turn(page, next);
+    const side = who === 'White' ? 1 : -1;
+    const match = await saved(page);
+    const at = decode(START);
+    const { trails } = endpoints(findPlay(side === 1 ? at : flip(at), [6, 1], side === 1 ? position(match) : flip(position(match)))!);
+    for (const end of ['left', 'landed']) await expect(page.locator(`.surface .${end}`)).toHaveCount(trails.length);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/last-${who}.png` });
+    await button(page, 'Roll').click();
+    await expect(page.locator('.surface .landed')).toHaveCount(0);
+  });
+}
 
 test('Red comes in from the bar', async ({ page }) => {
   await open(page, 'AA....e.c...Ee...C.E....b.', 'Red', [3, 2]);

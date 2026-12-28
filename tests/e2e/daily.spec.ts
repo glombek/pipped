@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { endpoints } from '../../src/ui/mover.ts';
 import { LAUNCH_NOON, challenge, playAll, playMove } from '../play.ts';
 
 const at = (page: Page, time = LAUNCH_NOON) => page.clock.install({ time: new Date(time) });
@@ -48,6 +49,21 @@ test('mistakes, then sharing, then looking back', async ({ page }) => {
   await expect(button(page, 'Best move')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Next').click();
   await expect(heading(page, 'Best')).toBeVisible();
+});
+
+test('the computer’s move stays marked until the next tap', async ({ page }) => {
+  await at(page);
+  await page.goto('on-a-roll');
+  await button(page, 'Play challenge #1').click();
+  const [first] = challenge(1).decisions;
+  await playMove(page, first!, first!.outcomes[0]!.position);
+  await button(page, 'Carry on').click();
+  await expect(page.getByText(/^Computer played /)).toBeVisible();
+  const { trails } = endpoints(first!.reply!.steps);
+  for (const end of ['left', 'landed']) await expect(page.locator(`.surface .${end}`)).toHaveCount(trails.length);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/last-daily.png` });
+  await page.locator('.place:enabled').first().click();
+  await expect(page.locator('.surface .landed')).toHaveCount(0);
 });
 
 test('undo, and closing the app part way through', async ({ page }) => {

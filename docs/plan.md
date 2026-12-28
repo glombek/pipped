@@ -270,6 +270,8 @@ Points decide it (1, 2 for a gammon, 3 for a backgammon), then the pips the lose
 
 Everywhere a finished move is marked, a dotted outline shows where each checker left and a glow where it landed, borne off or not. Yellow means it used one die and pink more than one, the same as the targets while choosing a move.
 
+The opponent's latest move, the computer's or the other person's, is marked the same way (`Board.last`) until the next tap anywhere, such as Roll or choosing a checker.
+
 ### Pass to play
 
 Free play has two opponents, **Computer** and **Pass to play**, for two people sharing a device. Each has its own saved game (`pipped:free-play:current` and `pipped:free-play:pass:current`). A game without a `level` is between two people. The tally counts only games against the computer.
