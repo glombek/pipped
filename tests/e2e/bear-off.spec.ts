@@ -35,7 +35,7 @@ async function playRound(page: Page, n: number, pick: (decision: Decision, i: nu
     if (i < from) continue;
     await expect(page.getByText(`Decision ${i + 1} of 5`)).toBeVisible();
     await playMove(page, decision, decision.outcomes[pick(decision, i)]!.position);
-    await button(page, i === decisions.length - 1 ? 'See your result' : /^(Carry on|Continue from the best move)$/).click();
+    await button(page, i === decisions.length - 1 ? 'Continue' : /^(Carry on|Continue from the best move)$/).click();
   }
 }
 

@@ -36,6 +36,6 @@ export async function playMove(page: Page, decision: Pick<Decision, 'position' |
 export async function playAll(page: Page, n: number, pick: (decision: Decision, i: number) => number): Promise<void> {
   for (const [i, decision] of challenge(n).decisions.entries()) {
     await playMove(page, decision, decision.outcomes[pick(decision, i)]!.position);
-    await page.getByRole('button', { name: /^(Carry on|Continue from the best move|See your result)$/ }).click();
+    await page.getByRole('button', { name: /^(Carry on|Continue from the best move|Continue)$/ }).click();
   }
 }

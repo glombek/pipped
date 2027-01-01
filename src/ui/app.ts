@@ -165,7 +165,7 @@ export class App extends Daily {
       mover.stop();
       const last = saved.losses.length === this.game.decisions;
       const same = graded.chosen === graded.best;
-      const next = button(last ? 'See your result' : same ? 'Carry on' : 'Continue from the best move', () => {
+      const next = button(last ? 'Continue' : same ? 'Carry on' : 'Continue from the best move', () => {
         if (last) this.finish(saved);
         else void reply();
       });
